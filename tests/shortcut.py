@@ -46,8 +46,11 @@ def check_workflow():
     header, = request["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"]
     assert header["WFKey"]["Value"]["string"] == "Authorization"
     check_output(header["WFValue"], fields[1], "Bearer ")
-    assert identifiers[-1] == "is.workflow.actions.showresult"
-    check_output(fields[-1]["Text"], fields[7], "本月流量\n\n")
+    assert identifiers[-1] == "is.workflow.actions.previewdocument"
+    preview = fields[-1]["WFInput"]
+    assert preview["WFSerializationType"] == "WFTextTokenAttachment"
+    assert preview["Value"]["Type"] == "ActionOutput" and preview["Value"]["OutputUUID"] == fields[7]["UUID"]
+    assert "Text" not in fields[-1]
 
 
 if __name__ == "__main__":

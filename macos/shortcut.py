@@ -51,7 +51,7 @@ def workflow(origin, limit):
     reply = action("downloadurl", "实时月报", WFURL=text(endpoint), WFHTTPMethod="GET", WFHTTPHeaders=headers, ShowHeaders=True)
     summary = action("detect.text", "月报正文", WFInput=reply)
     require_value(summary, "没有收到月报。请检查网络和快捷指令的联网权限，再试一次。")
-    action("showresult", "本月流量", Text=text("本月流量\n\n", summary))
+    action("previewdocument", "本月流量", WFInput=summary)
     return {"WFWorkflowName": TITLE, "WFWorkflowActions": actions,
             "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59662, "WFWorkflowIconStartColor": 946986751},
             "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900",

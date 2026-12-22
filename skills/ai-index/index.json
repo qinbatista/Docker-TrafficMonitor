@@ -141,7 +141,7 @@
           "file": "macos/shortcut.py",
           "symbol": "workflow",
           "anchor": "def workflow(origin, limit):",
-          "summary": "Bind the protected text reply to Show Result and stop on missing data."
+          "summary": "Pass the authenticated text response directly to Quick Look inside Shortcuts. Stop on missing input."
         },
         {
           "id": "relay",
@@ -155,7 +155,7 @@
           "file": "tests/shortcut.py",
           "symbol": "check_workflow",
           "anchor": "def check_workflow():",
-          "summary": "Check empty result handling, file, request and output connections without personal credentials."
+          "summary": "Check key isolation, empty cases and the direct link from the response text to the Quick Look input."
         }
       ]
     }

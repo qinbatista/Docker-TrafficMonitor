@@ -108,7 +108,7 @@ printf 'Authorization: Bearer %s\n' "$(cat "$TRAFFIC_STORAGE/summary.key")" |
 python3 -B macos/shortcut.py https://example.com --limit 10 --work "$WORK" --output "$OUTPUT"
 ```
 
-With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. For upgrades, replace the existing shortcut when prompted. A missing key or an empty reply stops the shortcut with a message. If the phone cannot connect, open the monthly URL in Safari without credentials. A 401 response confirms the phone can reach the gateway. Never place credentials in the URL. To rotate the read key, update both copies and recreate the API container with the private override.
+With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. For upgrades, import the new signed file and choose Replace. Copying a signed file to iCloud Drive alone leaves the previous library entry installed. The final Quick Look action previews the live response in Shortcuts without saving a report file. A missing key or an empty reply stops the shortcut with a message. If the phone cannot connect, open the monthly URL in Safari without credentials. A 401 response confirms the phone can reach the gateway. Never place credentials in the URL. To rotate the read key, update both copies and recreate the API container with the private override.
 
 ## Ingest counters
 
