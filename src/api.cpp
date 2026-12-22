@@ -1,5 +1,6 @@
 #include "httplib.h"
 #include "store.hpp"
+#include "month.hpp"
 #include <csignal>
 #include <fstream>
 #include <iostream>
@@ -125,6 +126,13 @@ static int serve() {
     if (secret.size()!=64 || secret.find_first_not_of("0123456789abcdef")!=string::npos)
         throw runtime_error("expected a 32-byte hex ingest key");
     const string bearer="Bearer "+secret;
+    string read_key;
+    ifstream("/run/secrets/monthly")>>read_key;
+    if (!read_key.empty() && (read_key==secret || read_key.size()!=64 ||
+        read_key.find_first_not_of("0123456789abcdef")!=string::npos))
+        throw runtime_error("invalid monthly read key");
+    const string monthly_bearer="Bearer "+read_key;
+    Monthly monthly;
     Store store;
     httplib::Server server;
     server.new_task_queue=[] { return new httplib::ThreadPool(4,8,64); };
@@ -158,6 +166,17 @@ static int serve() {
     });
     server.Get("/v1/live",[](const Request& r,Response& out){json(out,200,report(r,true));});
     server.Get("/v1/traffic",[](const Request& r,Response& out){json(out,200,report(r,false));});
+    if (!read_key.empty()) server.Get("/v1/month",[&](const Request& req,Response& res){
+        if (!authorized(req,monthly_bearer)) {
+            json(res,401,R"({"error":"月报密钥无效，请检查快捷指令中的密钥文件。"})");
+            return;
+        }
+        for (auto& [k,v]:req.params)
+            check((k=="limit" || k=="offset") && req.get_param_value_count(k)==1,"invalid parameter");
+        auto limit=req.has_param("limit")?integer(req.get_param_value("limit"),1,1000):10;
+        auto offset=req.has_param("offset")?integer(req.get_param_value("offset"),0,65535):0;
+        json(res,200,monthly.report(limit,offset));
+    });
     server.Post("/internal/sample",[&](const Request& req,Response& res){
         if (!authorized(req,bearer)) {json(res,401,R"({"error":"unauthorized"})");return;}
         auto frame=parse_frame(req.body);

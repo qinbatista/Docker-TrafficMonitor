@@ -4,4 +4,5 @@
 src/*
 !src/api.cpp
 !src/store.hpp
+!src/month.hpp
 !src/NOTICE

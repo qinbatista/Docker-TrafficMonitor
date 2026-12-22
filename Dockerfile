@@ -10,7 +10,7 @@ ENV CXX=x86_64-linux-gnu-g++
 FROM ${COMPILER} AS build
 WORKDIR /src
 ADD --checksum=sha256:f80415b523826eba32ce12cbcea998e90b0af70074216335baa1b61c677e5ed6 https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.72.0/httplib.h httplib.h
-COPY src/api.cpp src/store.hpp src/NOTICE ./
+COPY src/api.cpp src/store.hpp src/month.hpp src/NOTICE ./
 RUN ${CXX:-g++} -std=c++20 -O3 -DNDEBUG -fvisibility=hidden -ffunction-sections -fdata-sections \
     -static -s -Wl,--gc-sections api.cpp -lsqlite3 -lz -lpthread -lm -o /monitor
 

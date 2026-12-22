@@ -1,0 +1,74 @@
+"""Generate a signed, credential-free Apple Shortcut for a private HTTPS origin."""
+import argparse
+import os
+import plistlib
+import subprocess
+import uuid
+from pathlib import Path
+from urllib.parse import urlsplit
+
+TITLE = "本月流量"
+KEY_PATH = "TrafficMonitor/api-key.txt"
+
+
+def text(prefix, ref=None):
+    data = {"string": prefix}
+    if ref:
+        marker = len(prefix.encode("utf-16-le")) // 2
+        data["attachmentsByRange"] = {"{%d, 1}" % marker: ref["Value"]}
+        data["string"] += "\ufffc"
+    return {"Value": data, "WFSerializationType": "WFTextTokenString"}
+
+
+def workflow(origin, limit):
+    address = urlsplit(origin)
+    if (address.scheme != "https" or not address.hostname or address.username is not None or
+            address.path not in ("", "/") or address.query or address.fragment or not 1 <= limit <= 100):
+        raise ValueError("Expected an HTTPS origin and a limit between 1 and 100")
+    actions = []
+
+    def action(identifier, name, **fields):
+        uid = str(uuid.uuid4()).upper()
+        fields.update({"UUID": uid, "CustomOutputName": name})
+        actions.append({"WFWorkflowActionIdentifier": "is.workflow.actions." + identifier, "WFWorkflowActionParameters": fields})
+        return {"WFSerializationType": "WFTextTokenAttachment",
+                "Value": {"Type": "ActionOutput", "OutputUUID": uid, "OutputName": name}}
+
+    key_file = action("documentpicker.open", "流量查询密钥", WFGetFilePath=KEY_PATH, WFShowFilePicker=False, WFFileErrorIfNotFound=True)
+    key = action("detect.text", "只读密钥", WFInput=key_file)
+    header = {"WFItemType": 0, "WFKey": text("Authorization"), "WFValue": text("Bearer ", key)}
+    headers = {"WFSerializationType": "WFDictionaryFieldValue", "Value": {"WFDictionaryFieldValueItems": [header]}}
+    endpoint = origin.rstrip("/") + "/v1/month?limit=" + str(limit)
+    reply = action("downloadurl", "实时月报", WFURL=text(endpoint), WFHTTPMethod="GET", WFHTTPHeaders=headers, ShowHeaders=True)
+    summary = action("getvalueforkey", "本月流量与端口排行", WFInput=reply, WFDictionaryKey="summary", WFGetDictionaryValueType="Value")
+    action("showresult", "本月流量", Text=text("", summary))
+    return {"WFWorkflowName": TITLE, "WFWorkflowActions": actions,
+            "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59662, "WFWorkflowIconStartColor": 946986751},
+            "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900",
+            "WFWorkflowClientVersion": "9999", "WFWorkflowTypes": [], "WFWorkflowImportQuestions": [],
+            "WFWorkflowInputContentItemClasses": [], "WFWorkflowOutputContentItemClasses": [],
+            "WFQuickActionSurfaces": [], "WFWorkflowHasShortcutInputVariables": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("origin")
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--work", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    options = parser.parse_args()
+    build = options.work.resolve(strict=True)
+    unsigned = build / "unsigned.shortcut"
+    signed = build / (TITLE + ".shortcut")
+    unsigned.write_bytes(plistlib.dumps(workflow(options.origin, options.limit), fmt=plistlib.FMT_BINARY))
+    subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", unsigned, "--output", signed], check=True, timeout=90)
+    payload = signed.read_bytes()
+    if not payload.startswith(b"AEA1"):
+        raise RuntimeError("Signing did not produce a shortcut archive")
+    with (options.output.resolve(strict=True) / signed.name).open("xb") as target:
+        target.write(payload)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    main()

@@ -1,13 +1,19 @@
 CXX ?= c++
 OUT ?= build
-IMAGE ?= traffic-monitor:1.0.0
+IMAGE ?= traffic-monitor:1.1.0
 
-.PHONY: collector api check
+.PHONY: collector forward api check
 collector: $(OUT)/collector
 
 $(OUT)/collector: src/collector.cpp
 	mkdir -p "$(OUT)"
 	$(CXX) -std=c++20 -O3 -flto -DNDEBUG -Wall -Wextra -fblocks -framework CoreFoundation -lcurl "$<" -o "$@"
+
+forward: $(OUT)/forward
+
+$(OUT)/forward: macos/forward.cpp
+	mkdir -p "$(OUT)"
+	$(CXX) -std=c++20 -O3 -flto -DNDEBUG -Wall -Wextra "$<" -o "$@"
 
 api:
 	docker build -t "$(IMAGE)" .

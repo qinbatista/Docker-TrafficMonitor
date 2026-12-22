@@ -12,4 +12,7 @@ __pycache__/
 skills/ai-index/cache/current.json
 
 ingest.key
+summary.key
+api-key.txt
+*.shortcut
 *.tar.gz

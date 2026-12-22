@@ -17,7 +17,7 @@ mkdir -p "$TRAFFIC_STORAGE/db"
 test -s "$TRAFFIC_STORAGE/ingest.key" || openssl rand -hex 32 > "$TRAFFIC_STORAGE/ingest.key"
 ```
 
-2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.0.0`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.0.0-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
+2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.0`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.0-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
 
 ```sh
 make api          # skip when using the release archive
@@ -59,6 +59,56 @@ curl -fsS "$api/v1/traffic?bucket=second&from=$(($(date +%s)-60))"
 `rx_bytes` means received by the device, `tx_bytes` means sent, and `total_bytes` is their sum. Live rows cover the most recent sample and include bytes per second based on the measured interval. History returns bytes. Results sort by newest bucket and then largest byte sum. A silent port may have no live row. Check `fresh`, `last_at`, `sample_count` and `gaps` to distinguish inactivity from a stalled sensor. The health endpoint tests database access. Freshness has a six-second tolerance.
 
 The database keeps one hour of second-level samples, plus minute aggregates and cumulative counters from the first successful sample. Historical data never includes bytes from before the monitor started. The startup sample establishes the baseline. Interface totals include protocol overhead and LAN transfers. Socket counters measure application traffic from the host perspective. Short-lived or unclassified sockets can be missed. Do not add these two views or subtract them to estimate another service. A local port may be ephemeral, shared by several services or reused.
+
+## Monthly report on iPhone
+
+The optional `GET /v1/month?limit=10&offset=0` route returns the current calendar month through the latest committed sample. The JSON includes device totals, a ranked `ports` list, `port_count`, `next_offset` and a Chinese `summary` for Apple Shortcuts. Each port combines local TCP and UDP traffic across interfaces. Ordering uses combined bytes descending, then port number ascending. The default page has 10 entries. The maximum is 1,000. Each request reads the latest data, so rankings can change between pages.
+
+The device total comes from interface counters. The port ranking uses separate socket counters. The summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
+
+### Enable the read route
+
+Generate a dedicated read key outside the repository. Keep the intake key on the host.
+
+```sh
+umask 077
+test -s "$TRAFFIC_STORAGE/summary.key" || openssl rand -hex 32 | tr -d '\n' > "$TRAFFIC_STORAGE/summary.key"
+```
+
+Add this service override to a private Compose file. Use UTC or set `TZ` to a POSIX time zone rule for local month boundaries. Use both Compose files for subsequent operations. The default deployment has no monthly route.
+
+```yaml
+services:
+  TrafficMonitor:
+    environment:
+      TZ: UTC0
+    volumes:
+      - type: bind
+        source: ${TRAFFIC_STORAGE}/summary.key
+        target: /run/secrets/monthly
+        read_only: true
+        bind:
+          create_host_path: false
+```
+
+```sh
+docker compose -f compose.yaml -f private/mobile.yaml up -d --no-build
+printf 'Authorization: Bearer %s\n' "$(cat "$TRAFFIC_STORAGE/summary.key")" |
+  curl -fsS -H @- 'http://127.0.0.1:19791/v1/month?limit=10'
+```
+
+### Add the shortcut
+
+1. Configure a trusted HTTPS gateway for the exact method and path `GET /v1/month`. Forward the authorization header and query string, set the upstream Host header to `localhost` and reject all other routes. Keep the API on loopback and disable caching. Verify unauthenticated access returns 401. Confirm that the gateway rejects the intake and general query routes.
+2. If the gateway is bound to loopback inside a VM port mapping, `make forward` builds an optional macOS TCP relay. Use `build/forward LISTEN_PORT LOCAL_TLS_PORT` only with the restricted TLS gateway as its target. Check for existing TCP and UDP allocations on IPv4 and IPv6 before choosing a port. The relay binds one exclusive dual-stack TCP socket and exits on a conflict.
+3. In iCloud Drive, create `Shortcuts/TrafficMonitor`. Store the 64 lowercase hexadecimal characters of the read key there as `api-key.txt` with no trailing newline. Keep that folder private. The shortcut reads this file when run.
+4. On macOS, pass an empty temporary work directory and a private output directory to the generator. Replace the example HTTPS origin with the gateway origin. Open the signed file named **本月流量.shortcut** and add it to Shortcuts. The workflow contains the origin and file reference. Keep the generated files out of Git.
+
+```sh
+python3 -B macos/shortcut.py https://example.com --limit 10 --work "$WORK" --output "$OUTPUT"
+```
+
+With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. To rotate the read key, update both copies and recreate the API container with the private override.
 
 ## Ingest counters
 

@@ -43,6 +43,7 @@ def ready():
 with ExitStack() as cleanup:
     prefix = "traffic-check-" + secrets.token_hex(6)
     token = secrets.token_hex(32)
+    monthly = secrets.token_hex(32)
     for key in ("data", "secrets"):
         volume = prefix + "-" + key
         docker("volume", "create", "--label", "traffic.test=" + prefix, volume)
@@ -50,22 +51,35 @@ with ExitStack() as cleanup:
     storage = ["-v", prefix + "-data:/data", "-v", prefix + "-secrets:/run/secrets"]
     docker("run", "--rm", "-i", "--network=none", *storage, "python:3.12-slim-bookworm",
            "python", "-IB", "-c", "import os,sys; os.umask(0o077); "
-           "open('/run/secrets/ingest','w').write(sys.stdin.read()); "
-           "os.chown('/run/secrets/ingest',65532,65532);os.chown('/data',65532,65532)", data=token)
+           "keys=sys.stdin.read().split(); "
+           "open('/run/secrets/ingest','w').write(keys[0]); "
+           "open('/run/secrets/monthly','w').write(keys[1]); "
+           "os.chown('/run/secrets/monthly',65532,65532); "
+           "os.chown('/run/secrets/ingest',65532,65532);os.chown('/data',65532,65532)", data=token+" "+monthly)
     cid = docker("run", "-d", "--pull=never", "--name", prefix, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only", "-p", "127.0.0.1::8080", *storage, sys.argv[1])
     cleanup.callback(docker, "rm", "-f", cid)
     try:
         assert ready()["sample_count"] == 0
         assert call("/v1/live")["fresh"] is False
+        # Keep the two samples inside one UTC calendar month, including at midnight.
+        while time.gmtime(time.time() - 2)[:2] != time.gmtime(time.time() + 6)[:2]:
+            time.sleep(1)
         stamp = int(time.time()) - 2
         post = "/internal/sample"
         frame = f"{stamp} 1000\nen0 0 0 1000 800\nen1 0 0 14 16\nen0 6 4321 317 20\nen0 17 4321 2 7\n"
         call(post, frame, expected=401)
+        call(post, frame, monthly, 401)
+        call("/v1/month", expected=401)
+        call("/v1/month", token=token, expected=401)
+        for bad in ("limit=0", "limit=1001", "limit=1&limit=2", "offset=-1", "from=1"):
+            call("/v1/month?" + bad, token=monthly, expected=400)
+        assert call("/v1/month", token=monthly)["ports"] == []
         call(post, frame + "en0 6 4321 1 3\n", token, 400)
         call(post, frame + "en0 6 65536 1 3\n", token, 400)
         assert call(post, frame, token)["stored"]
         assert not call(post, frame, token)["stored"]
         assert call("/v1/live")["rows"][0]["total_bytes"] == 1830
+        assert call("/v1/month", token=monthly)["device"]["total_bytes"] == 1830
         assert call("/v1/live?port=4321&protocol=tcp")["rows"][0]["rx_bytes_per_second"] == 317
         assert call("/v1/live?scope=port&limit=1")["next_offset"] == 1
         assert call("/v1/live?scope=interface")["count"] == 2
@@ -74,16 +88,25 @@ with ExitStack() as cleanup:
         call("/v1/traffic?limit=0", expected=400)
         call("/v1/traffic?bogus=1", expected=400)
         call("/v1/traffic?bucket=bad", expected=400)
-        assert call(post, f"{stamp+1} 1000\nen0 0 0 1 10\nen0 6 4321 3 4\n", token)["stored"]
-        assert call("/v1/traffic?scope=port&protocol=tcp")["rows"][0]["total_bytes"] == 344
+        assert call(post, f"{stamp+1} 1000\nen0 0 0 1 10\nen0 6 4321 3 4\nen0 6 4322 999 99\n", token)["stored"]
+        assert call("/v1/traffic?scope=port&protocol=tcp&port=4321")["rows"][0]["total_bytes"] == 344
         assert call(f"/v1/traffic?from={stamp}&to={stamp+1}")["rows"][0]["rx_bytes"] == 1014
         for resolution in ("second", "minute", "hour", "day", "total"):
             rows = call("/v1/traffic?bucket=" + resolution)["rows"]
             assert sum(r["total_bytes"] for r in rows) == 1841
+        page = call("/v1/month?limit=1", token=monthly)
+        assert page["ports"][0]["port"] == 4322 and page["next_offset"] == 1
+        report = call("/v1/month", token=monthly)
+        assert report["device"] == {"total_bytes": 1841, "tx_bytes": 826, "rx_bytes": 1015}
+        assert [p["total_bytes"] for p in report["ports"]] == [1098, 353]
+        assert report["summary"].index("上传") < report["summary"].index("下载") < report["summary"].index("4322") < report["summary"].index("4321")
+        assert report["port_count"] == 2 and report["next_offset"] is None
+        assert call("/v1/month?offset=1", token=monthly)["ports"] == report["ports"][1:]
         docker("restart", "-t", "4", cid)
         assert ready()["sample_count"] == 2
         assert call("/v1/traffic")["rows"][0]["total_bytes"] == 1841
-        print("PASS ingest, filters, live rates, aggregation, duplicate rejection and restart")
+        assert call("/v1/month", token=monthly)["ports"] == report["ports"]
+        print("PASS counters, read key isolation, monthly summary, ranking and restart")
     except Exception:
         print(docker("logs", "--tail", "12", cid), file=sys.stderr)
         raise
