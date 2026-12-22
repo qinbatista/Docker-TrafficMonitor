@@ -20,11 +20,12 @@ def text(prefix, ref=None):
     return {"Value": data, "WFSerializationType": "WFTextTokenString"}
 
 
-def workflow(origin, limit):
+def workflow(origin, limit, *, as_text=False):
+    maximum = 100 if as_text else 10
     address = urlsplit(origin)
     if (address.scheme != "https" or not address.hostname or address.username is not None or
-            address.path not in ("", "/") or address.query or address.fragment or not 1 <= limit <= 100):
-        raise ValueError("Expected an HTTPS origin and a limit between 1 and 100")
+            address.path not in ("", "/") or address.query or address.fragment or not 1 <= limit <= maximum):
+        raise ValueError(f"Expected an HTTPS origin and a limit between 1 and {maximum}")
     actions = []
 
     def action(identifier, name, **fields):
@@ -47,11 +48,15 @@ def workflow(origin, limit):
     require_value(key, "未读取到月报密钥。请在「文件」中检查 iCloud 云盘 → 快捷指令 → TrafficMonitor → api-key.txt。")
     header = {"WFItemType": 0, "WFKey": text("Authorization"), "WFValue": text("Bearer ", key)}
     headers = {"WFSerializationType": "WFDictionaryFieldValue", "Value": {"WFDictionaryFieldValueItems": [header]}}
-    endpoint = origin.rstrip("/") + "/v1/month?format=text&limit=" + str(limit)
+    kind = "text" if as_text else "png"
+    endpoint = origin.rstrip("/") + f"/v1/month?format={kind}&limit={limit}"
     reply = action("downloadurl", "实时月报", WFURL=text(endpoint), WFHTTPMethod="GET", WFHTTPHeaders=headers, ShowHeaders=True)
-    summary = action("detect.text", "月报正文", WFInput=reply)
+    summary = action("detect.text", "月报正文", WFInput=reply) if as_text else reply
     require_value(summary, "没有收到月报。请检查网络和快捷指令的联网权限，再试一次。")
-    action("showresult", "本月流量", Text=text("", summary))
+    if as_text:
+        action("showresult", TITLE, Text=text("", summary))
+    else:
+        action("previewdocument", TITLE, WFInput=summary)
     return {"WFWorkflowName": TITLE, "WFWorkflowActions": actions,
             "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59662, "WFWorkflowIconStartColor": 946986751},
             "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900",
@@ -63,6 +68,7 @@ def workflow(origin, limit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origin")
+    parser.add_argument("--text", action="store_true", help="Show a text dialog instead of a PNG")
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -70,7 +76,8 @@ def main():
     build = options.work.resolve(strict=True)
     unsigned = build / "unsigned.shortcut"
     signed = build / (TITLE + ".shortcut")
-    unsigned.write_bytes(plistlib.dumps(workflow(options.origin, options.limit), fmt=plistlib.FMT_BINARY))
+    report = workflow(options.origin, options.limit, as_text=options.text)
+    unsigned.write_bytes(plistlib.dumps(report, fmt=plistlib.FMT_BINARY))
     subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", unsigned, "--output", signed], check=True, timeout=90)
     payload = signed.read_bytes()
     if not payload.startswith(b"AEA1"):

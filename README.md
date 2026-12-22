@@ -17,7 +17,7 @@ mkdir -p "$TRAFFIC_STORAGE/db"
 test -s "$TRAFFIC_STORAGE/ingest.key" || openssl rand -hex 32 > "$TRAFFIC_STORAGE/ingest.key"
 ```
 
-2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.2`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.2-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
+2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.2.0`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.2.0-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
 
 ```sh
 make api          # skip when using the release archive
@@ -62,9 +62,17 @@ The database keeps one hour of second-level samples, plus minute aggregates and 
 
 ## Monthly report on iPhone
 
-The optional `GET /v1/month?limit=10&offset=0` route returns the current calendar month through the latest committed sample. The JSON includes device totals, a ranked `ports` list, `port_count`, `next_offset` and a Chinese `summary` field. For direct display, Apple Shortcuts requests `/v1/month?format=text&limit=10` and reads UTF-8 text. Authentication, pagination and sampling are identical. A failed request carries a readable error and retains its HTTP status. Each port combines local TCP and UDP traffic across interfaces. Ordering uses combined bytes descending, then port number ascending. The default page has 10 entries. The maximum is 1,000. Each request reads the latest data, so rankings can change between pages.
+The optional `GET /v1/month` route returns the current calendar month through the latest committed sample. Each port combines local TCP and UDP traffic across interfaces. All formats sort by raw upload plus download bytes, largest first, then ascending port number for ties. Every request reads the latest committed counters. The default page has ten entries and starts at offset zero.
 
-The phone table shows upload, download and combined traffic with the device total first. Port rows below the divider show their rank and local port. Each section uses one decimal SI unit sized to fit four whole digits. A second unit line appears only when the ports need a different scale. A positive amount below one unit appears as `<1`. Sorting and JSON byte counts retain full precision.
+| Format | Example request | Maximum entries | Result |
+| --- | --- | ---: | --- |
+| PNG | `/v1/month?format=png&limit=10` | 10 | One portrait image with device totals, sampling time and a port ranking |
+| Text | `/v1/month?format=text&limit=10` | 1,000 | UTF-8 table for a text dialog |
+| JSON (default) | `/v1/month?limit=10&offset=0` | 1,000 | Exact byte counts, `ports`, `port_count`, `next_offset` and the text `summary` |
+
+The image shows the device total at the top. Green means upload and blue means download. The top bar splits device traffic by direction. Each port bar compares that port with the largest port on the current page. Each number uses its own decimal SI unit. The text table uses a common unit per section and shows positive fractions below one unit as `<1`. Use `offset` to request the next group of ports.
+
+The C++ service renders each PNG in memory. Ten ports fill a 1170 by 1893 pixel image. Shorter lists use less height. The build extracts only the required glyphs from Noto Sans CJK and Liberation Sans. The runtime contains the service and notices. It never writes report images to the database or to a file. Failed image requests return JSON with an HTTP error status.
 
 The device total comes from interface counters. The port ranking uses separate socket counters. The summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
 
@@ -110,7 +118,7 @@ printf 'Authorization: Bearer %s\n' "$(cat "$TRAFFIC_STORAGE/summary.key")" |
 python3 -B macos/shortcut.py https://example.com --limit 10 --work "$WORK" --output "$OUTPUT"
 ```
 
-With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. For upgrades, import the new signed file and choose Replace. Copying a signed file to iCloud Drive alone leaves the previous library entry installed. The final Show Result action displays the monthly text in a dialog on iPhone. Its input is the report body from Get Text from Input. No report file opens or needs to be saved. A missing key or an empty reply stops the shortcut with a message. If the phone cannot connect, open the monthly URL in Safari without credentials. A 401 response confirms the phone can reach the gateway. Never place credentials in the URL. To rotate the read key, update both copies and recreate the API container with the private override.
+With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. For upgrades, import the new signed file and choose Replace. Copying a signed file to iCloud Drive alone leaves the previous library entry installed. Quick Look displays the PNG response directly inside Shortcuts. It does not require a saved report or a file picker. To generate the optional text dialog, pass `--text` to the generator. A missing key or an empty reply stops the shortcut with a message. If the phone cannot connect, open the monthly URL in Safari without credentials. A 401 response confirms the phone can reach the gateway. Never place credentials in the URL. To rotate the read key, update both copies and recreate the API container with the private override.
 
 ## Ingest counters
 

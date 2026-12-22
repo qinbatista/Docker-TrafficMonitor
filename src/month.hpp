@@ -1,5 +1,6 @@
 #pragma once
 #include "store.hpp"
+#include <span>
 
 namespace traffic {
 struct Amount {
@@ -121,7 +122,10 @@ inline void add_minutes(Database& db,Totals& out,Number from,Number until) {
     }
 }
 
-inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,bool plain) {
+string month_image(const Totals& sums,span<const unsigned> page,size_t count,size_t offset,
+                   Number first,const Status& status);
+
+inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,string_view format) {
     vector<unsigned> keys;
     for (unsigned port=1;port<sums.size();++port)
         if (sums[port].total()) keys.push_back(port);
@@ -133,6 +137,11 @@ inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_
     });
     const auto& device=sums.front();
     auto first=max<Number>(start,s.first);
+    if (format=="png") {
+        auto begin=min(count,offset);
+        return month_image(sums,span<const unsigned>(keys).subspan(begin,end-begin),count,offset,first,s);
+    }
+    bool plain=format=="text";
     const string line=plain?"\n":"\\n";
     auto device_unit=display_unit(device.total());
     string text=phone_row({"本月","上传","下载","合计","端口"})+line+device_unit.heading()+
@@ -173,7 +182,7 @@ class Monthly {
     Number month=0,first=0,through=0;
     Totals completed;
 public:
-    string report(size_t limit,size_t offset,bool plain) {
+    string report(size_t limit,size_t offset,string_view format) {
         lock_guard hold(guard);
         Database db(SQLITE_OPEN_READONLY);
         db.exec("BEGIN");
@@ -196,7 +205,7 @@ public:
         auto current=completed;
         if (open_minute>=start) add_minutes(db,current,open_minute,open_minute+60);
         db.exec("COMMIT");
-        return monthly_body(current,s,start,limit,offset,plain);
+        return monthly_body(current,s,start,limit,offset,format);
     }
 };
 } // namespace traffic

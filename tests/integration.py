@@ -1,11 +1,13 @@
 """Exercise an isolated instance on a random loopback port."""
 import json
 import secrets
+import struct
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from contextlib import ExitStack
 
 
@@ -45,6 +47,49 @@ def ready():
     raise RuntimeError("API not ready")
 
 
+def read_image(key, rows, query=""):
+    endpoint = base + "/v1/month?format=png" + query
+    request = urllib.request.Request(endpoint, headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(request, timeout=5) as reply:
+        assert reply.headers.get_content_type() == "image/png"
+        assert reply.headers.get_content_disposition() == "inline"
+        assert "no-store" in reply.headers.get("Cache-Control", "")
+        data = reply.read()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n") and key.encode() not in data
+    pos = 8
+    for expected in (b"IHDR", b"IDAT", b"IEND"):
+        length, kind = struct.unpack_from(">I4s", data, pos)
+        assert kind == expected
+        payload = data[pos + 8:pos + 8 + length]
+        crc, = struct.unpack_from(">I", data, pos + 8 + length)
+        assert crc == zlib.crc32(kind + payload)
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack_from(">IIBB", payload)
+            assert (width, height) == (1170, 3 * (261 + max(1, rows) * 37))
+            assert depth == 8 and color == 2
+        elif kind == b"IDAT":
+            scanlines = zlib.decompress(payload)
+        pos += length + 12
+    assert pos == len(data) and len(scanlines) == (width * 3 + 1) * height
+    return scanlines
+
+
+def check_rank_bars(monthly):
+    pixels = read_image(monthly, 2)
+
+    def color_at(x, y):
+        index = y * 3 * (1170 * 3 + 1) + 1 + x * 9
+        return pixels[index:index + 3].hex()
+
+    # The first row has 99 bytes sent and 999 received. The next total is 353.
+    assert color_at(20, 251) == "6ae0c2"
+    assert color_at(300, 251) == "81baff"
+    assert color_at(300, 288) == "304560"
+    assert color_at(20, 110) == "6ae0c2" and color_at(300, 110) == "81baff"
+    read_image(monthly, 1, "&offset=1")
+    read_image(monthly, 0, "&offset=65535")
+
+
 def check_table(text):
     lines = text.splitlines()
     assert [line.split() for line in lines[:6]] == [
@@ -75,6 +120,7 @@ def check_display_units(stamp, token, monthly):
     ]
     assert report["device"]["total_bytes"] == 4500001841
     assert "第 1–3 名" in report["summary"]
+    read_image(monthly, 3, "&limit=3")
     assert "本页无端口数据" in call("/v1/month?offset=99", token=monthly)["summary"]
 
 
@@ -108,6 +154,10 @@ with ExitStack() as cleanup:
         call(post, frame, expected=401)
         call(post, frame, monthly, 401)
         mobile = "/v1/month?format=text&limit=10"
+        call("/v1/month?format=png", expected=401)
+        call("/v1/month?format=png", token=token, expected=401)
+        call("/v1/month?format=png&limit=11", token=monthly, expected=400)
+        read_image(monthly, 0)
         denied = call("/v1/month", expected=401)
         assert denied["summary"] == denied["error"] == call(mobile, expected=401, plain=True)
         assert "验证失败" in denied["summary"] and monthly not in denied["summary"] and token not in denied["summary"]
@@ -143,6 +193,7 @@ with ExitStack() as cleanup:
         assert report["device"] == {"total_bytes": 1841, "tx_bytes": 826, "rx_bytes": 1015}
         assert [p["total_bytes"] for p in report["ports"]] == [1098, 353]
         check_table(report["summary"])
+        check_rank_bars(monthly)
         assert report["port_count"] == 2 and report["next_offset"] is None
         message = call(mobile, token=monthly, plain=True)
         assert message == report["summary"] and len(message.splitlines()) >= 7
@@ -153,7 +204,7 @@ with ExitStack() as cleanup:
         assert call("/v1/traffic")["rows"][0]["total_bytes"] == 1841
         assert call("/v1/month", token=monthly)["ports"] == report["ports"]
         check_display_units(stamp + 2, token, monthly)
-        print("PASS phone table, counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
+        print("PASS PNG, phone table, counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
     except Exception:
         print(docker("logs", "--tail", "12", cid), file=sys.stderr)
         raise

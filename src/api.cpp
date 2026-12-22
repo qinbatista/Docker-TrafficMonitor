@@ -168,8 +168,13 @@ static int serve() {
     server.Get("/v1/traffic",[](const Request& r,Response& out){json(out,200,report(r,false));});
     if (!read_key.empty()) server.Get("/v1/month",[&](const Request& req,Response& res){
         auto format=req.has_param("format")?req.get_param_value("format"):"json";
-        bool plain=format=="text";
+        bool plain=format=="text",picture=format=="png";
         auto reply=[&](int code,string body) {
+            if (picture && code==200) {
+                res.status=code;
+                res.set_header("Content-Disposition","inline; filename=month.png");
+                return res.set_content(move(body),"image/png");
+            }
             if (!plain) return json(res,code,move(body));
             res.status=code;
             res.set_content(move(body),"text/plain; charset=utf-8");
@@ -178,16 +183,16 @@ static int serve() {
             reply(code,plain?message:"{\"error\":\""+message+"\",\"summary\":\""+message+"\"}");
         };
         if (!authorized(req,monthly_bearer)) {
-            error(401,"月报验证失败，请检查 iCloud 云盘「快捷指令/TrafficMonitor/api-key.txt」是否已同步。");
+            error(401,"月报验证失败，请检查快捷指令的只读密钥。");
             return;
         }
         try {
-            check(plain || format=="json","invalid format");
+            check(plain || picture || format=="json","invalid format");
             for (auto& [k,v]:req.params)
                 check((k=="limit" || k=="offset" || k=="format") && req.get_param_value_count(k)==1,"invalid parameter");
-            auto limit=req.has_param("limit")?integer(req.get_param_value("limit"),1,1000):10;
+            auto limit=req.has_param("limit")?integer(req.get_param_value("limit"),1,picture?10:1000):10;
             auto offset=req.has_param("offset")?integer(req.get_param_value("offset"),0,65535):0;
-            reply(200,monthly.report(limit,offset,plain));
+            reply(200,monthly.report(limit,offset,format));
         } catch (const BadInput&) {
             error(400,"月报查询参数无效，请检查格式和分页范围。");
         } catch (const exception& e) {

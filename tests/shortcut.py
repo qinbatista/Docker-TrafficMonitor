@@ -27,25 +27,34 @@ def check_empty_branch(actions, index, source):
     assert stop["WFWorkflowActionIdentifier"] == "is.workflow.actions.exit"
 
 
-def check_workflow():
+def check_workflow(as_text=False):
     origin = "https://example.com:8443"
-    data = plistlib.dumps(workflow(origin, 9), fmt=plistlib.FMT_BINARY)
+    report = workflow(origin, 9, as_text=True) if as_text else workflow(origin, 9)
+    data = plistlib.dumps(report, fmt=plistlib.FMT_BINARY)
     actions = plistlib.loads(data)["WFWorkflowActions"]
     fields = [action["WFWorkflowActionParameters"] for action in actions]
     identifiers = [action["WFWorkflowActionIdentifier"] for action in actions]
-    assert len(set(f["UUID"] for f in fields)) == len(fields) == 13
+    assert len(set(f["UUID"] for f in fields)) == len(fields) == (13 if as_text else 12)
     assert fields[0]["WFGetFilePath"] == "TrafficMonitor/api-key.txt"
     assert fields[0]["WFShowFilePicker"] is False and fields[0]["WFFileErrorIfNotFound"] is False
-    for i in (1, 7):
+    for i in ((1, 7) if as_text else (1,)):
         assert identifiers[i] == "is.workflow.actions.detect.text"
         assert fields[i]["WFInput"]["Value"]["OutputUUID"] == fields[i - 1]["UUID"]
         check_empty_branch(actions, i + 1, fields[i])
     request = fields[6]
     assert identifiers[6] == "is.workflow.actions.downloadurl" and request["WFHTTPMethod"] == "GET"
-    assert request["WFURL"]["Value"]["string"] == origin + "/v1/month?format=text&limit=9"
+    kind = "text" if as_text else "png"
+    assert request["WFURL"]["Value"]["string"] == origin + f"/v1/month?format={kind}&limit=9"
     header, = request["WFHTTPHeaders"]["Value"]["WFDictionaryFieldValueItems"]
     assert header["WFKey"]["Value"]["string"] == "Authorization"
     check_output(header["WFValue"], fields[1], "Bearer ")
+    if not as_text:
+        check_empty_branch(actions, 7, request)
+        assert identifiers[-1] == "is.workflow.actions.previewdocument"
+        assert fields[-1]["WFInput"]["Value"]["OutputUUID"] == request["UUID"]
+        assert identifiers.count("is.workflow.actions.detect.text") == 1
+        assert identifiers.count("is.workflow.actions.previewdocument") == 1
+        return
     assert "is.workflow.actions.previewdocument" not in identifiers
     assert identifiers[-1] == "is.workflow.actions.showresult"
     assert "WFInput" not in fields[-1]
@@ -56,4 +65,11 @@ def check_workflow():
 
 if __name__ == "__main__":
     check_workflow()
-    print("PASS workflow structure, key isolation, blank handling and result binding")
+    check_workflow(as_text=True)
+    try:
+        workflow("https://example.com", 11)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("PNG shortcuts must fit on one screen")
+    print("PASS PNG and text workflow structure, key isolation, blank handling and result binding")

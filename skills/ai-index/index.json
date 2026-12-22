@@ -46,7 +46,9 @@
         "src/api.cpp",
         "src/store.hpp",
         "src/NOTICE",
-        "src/month.hpp"
+        "src/month.hpp",
+        "src/month_image.cpp",
+        "src/glyphs.cpp"
       ],
       "dependencies": [],
       "code_targets": [
@@ -75,22 +77,22 @@
           "id": "month",
           "file": "src/month.hpp",
           "symbol": "Monthly::report",
-          "anchor": "string report(size_t limit,size_t offset,bool plain) {",
+          "anchor": "string report(size_t limit,size_t offset,string_view format) {",
           "summary": "Cache completed minutes and refresh the open minute in one snapshot."
         },
         {
           "id": "ranking",
           "file": "src/month.hpp",
           "symbol": "monthly_body",
-          "anchor": "inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,bool plain) {",
-          "summary": "Sort by raw bytes, then build the same totals-first table for plain text and JSON."
+          "anchor": "inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,string_view format) {",
+          "summary": "Rank once by exact combined bytes for PNG, text and JSON. Page after sorting."
         },
         {
           "id": "monthly-route",
           "file": "src/api.cpp",
           "symbol": "serve",
           "anchor": "if (!read_key.empty()) server.Get(\"/v1/month\",[&](const Request& req,Response& res){",
-          "summary": "Keep the same read key on both formats and return readable errors."
+          "summary": "Require the same read key on all formats. Limit PNG to ten ports and keep errors separate from image data."
         },
         {
           "id": "columns",
@@ -112,6 +114,27 @@
           "symbol": "usage_row",
           "anchor": "inline string usage_row(string rank,const Amount& a,const DisplayUnit& unit,string port) {",
           "summary": "Present nonzero fractions and distribute row rounding across upload and download."
+        },
+        {
+          "id": "image",
+          "file": "src/month_image.cpp",
+          "symbol": "month_image",
+          "anchor": "string month_image(const Totals& sums,span<const unsigned> page,size_t count,size_t offset,",
+          "summary": "Draw the device summary, sampling status and sorted port rows into one private PNG."
+        },
+        {
+          "id": "image-port",
+          "file": "src/month_image.cpp",
+          "symbol": "port_row",
+          "anchor": "void port_row(Card& card,int i,size_t rank,unsigned key,const Amount& a,Number maximum) {",
+          "summary": "Scale each bar against the first port on this page. Color by upload and download."
+        },
+        {
+          "id": "glyphs",
+          "file": "src/glyphs.cpp",
+          "symbol": "main",
+          "anchor": "int main() {",
+          "summary": "Rasterize the report alphabet at build time. Include all new labels and retain notices."
         }
       ]
     },
@@ -161,8 +184,8 @@
           "id": "shortcut",
           "file": "macos/shortcut.py",
           "symbol": "workflow",
-          "anchor": "def workflow(origin, limit):",
-          "summary": "Show the monthly text in a Show Result dialog. Stop on missing input."
+          "anchor": "def workflow(origin, limit, *, as_text=False):",
+          "summary": "Preview the PNG response directly. Keep the optional UTF-8 dialog and stop on empty replies."
         },
         {
           "id": "relay",
@@ -175,8 +198,8 @@
           "id": "shortcut-test",
           "file": "tests/shortcut.py",
           "symbol": "check_workflow",
-          "anchor": "def check_workflow():",
-          "summary": "Verify credential isolation and the Show Result text token. Reject document previews."
+          "anchor": "def check_workflow(as_text=False):",
+          "summary": "Verify the response binding in both modes, the empty branches and the credential-free public template."
         },
         {
           "id": "table-test",
@@ -184,6 +207,13 @@
           "symbol": "check_display_units",
           "anchor": "def check_display_units(stamp, token, monthly):",
           "summary": "Exercise independently scaled device and port rows, tied ranks, empty pages and five-digit ports."
+        },
+        {
+          "id": "png-test",
+          "file": "tests/integration.py",
+          "symbol": "read_image",
+          "anchor": "def read_image(key, rows, query=\"\"):",
+          "summary": "Verify private PNG dimensions, content type, chunk integrity and scanlines."
         }
       ]
     }
