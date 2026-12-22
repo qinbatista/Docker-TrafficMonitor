@@ -162,7 +162,7 @@
           "file": "macos/shortcut.py",
           "symbol": "workflow",
           "anchor": "def workflow(origin, limit):",
-          "summary": "Pass the authenticated text response directly to Quick Look inside Shortcuts. Stop on missing input."
+          "summary": "Show the monthly text in a Show Result dialog. Stop on missing input."
         },
         {
           "id": "relay",
@@ -176,7 +176,7 @@
           "file": "tests/shortcut.py",
           "symbol": "check_workflow",
           "anchor": "def check_workflow():",
-          "summary": "Check key isolation, empty cases and the direct link from the response text to the Quick Look input."
+          "summary": "Verify credential isolation and the Show Result text token. Reject document previews."
         },
         {
           "id": "table-test",
