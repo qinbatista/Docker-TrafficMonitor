@@ -45,6 +45,39 @@ def ready():
     raise RuntimeError("API not ready")
 
 
+def check_table(text):
+    lines = text.splitlines()
+    assert [line.split() for line in lines[:6]] == [
+        ["本月", "上传", "下载", "合计", "端口"],
+        ["单位", "B", "B", "B"],
+        ["总计", "826", "1015", "1841", "—"],
+        ["─" * 16],
+        ["1", "99", "999", "1098", "4322"],
+        ["2", "31", "322", "353", "4321"],
+    ]
+    assert "\u2003" in lines[4] and "\u2003" in lines[5]
+
+
+def check_display_units(stamp, token, monthly):
+    # The top three ports round to the same amount. Rank before rounding.
+    frame = (f"{stamp} 1000\nen0 0 0 1800000000 2700000000\n"
+             "en0 6 65535 2500 80000\nen0 6 80 4500 78000\nen0 17 443 1 82500\n")
+    assert call("/internal/sample", frame, token)["stored"]
+    report = call("/v1/month?limit=3", token=monthly)
+    assert [p["port"] for p in report["ports"]] == [443, 80, 65535]
+    lines = [line.split() for line in report["summary"].splitlines()]
+    assert lines[1:3] == [["单位", "MB", "MB", "MB"], ["总计", "2700", "1800", "4500", "—"]]
+    assert lines[4:8] == [
+        ["单位", "KB", "KB", "KB"],
+        ["1", "83", "<1", "83", "443"],
+        ["2", "78", "5", "83", "80"],
+        ["3", "80", "3", "83", "65535"],
+    ]
+    assert report["device"]["total_bytes"] == 4500001841
+    assert "第 1–3 名" in report["summary"]
+    assert "本页无端口数据" in call("/v1/month?offset=99", token=monthly)["summary"]
+
+
 with ExitStack() as cleanup:
     prefix = "traffic-check-" + secrets.token_hex(6)
     token = secrets.token_hex(32)
@@ -109,7 +142,7 @@ with ExitStack() as cleanup:
         report = call("/v1/month", token=monthly)
         assert report["device"] == {"total_bytes": 1841, "tx_bytes": 826, "rx_bytes": 1015}
         assert [p["total_bytes"] for p in report["ports"]] == [1098, 353]
-        assert report["summary"].index("上传") < report["summary"].index("下载") < report["summary"].index("4322") < report["summary"].index("4321")
+        check_table(report["summary"])
         assert report["port_count"] == 2 and report["next_offset"] is None
         message = call(mobile, token=monthly, plain=True)
         assert message == report["summary"] and len(message.splitlines()) >= 7
@@ -119,7 +152,8 @@ with ExitStack() as cleanup:
         assert ready()["sample_count"] == 2
         assert call("/v1/traffic")["rows"][0]["total_bytes"] == 1841
         assert call("/v1/month", token=monthly)["ports"] == report["ports"]
-        print("PASS counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
+        check_display_units(stamp + 2, token, monthly)
+        print("PASS phone table, counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
     except Exception:
         print(docker("logs", "--tail", "12", cid), file=sys.stderr)
         raise

@@ -1,6 +1,5 @@
 #pragma once
 #include "store.hpp"
-#include <iomanip>
 
 namespace traffic {
 struct Amount {
@@ -12,14 +11,85 @@ struct Amount {
     }
 };
 
-inline string readable(Number bytes) {
-    static constexpr const char* labels[]={"B","KB","MB","GB","TB","PB"};
-    double size=double(bytes);
-    size_t scale=0;
-    while (size>=1000 && scale<5) { size/=1000; ++scale; }
-    ostringstream out;
-    out<<fixed<<setprecision(scale?2:0)<<size<<' '<<labels[scale];
-    return out.str();
+// The phone displays proportional system text. Measure the small table alphabet
+// in thousandths of an em and pad to absolute column edges, including the rank.
+inline constexpr int cell_width(string_view cell) {
+    constexpr int digits[]={604,438,578,602,618,593,611,544,613,611};
+    if (cell=="—") return 849;
+    if (cell=="<1") return 604+digits[1];
+    if (cell.ends_with('B')) {
+        switch (cell.front()) {
+            case 'B': return 632;
+            case 'K': return 648+632;
+            case 'M': return 849+632;
+            case 'G': return 721+632;
+            case 'T': return 610+632;
+            case 'P': return 656+632;
+            case 'E': return 570+632;
+        }
+    }
+    int width=0;
+    for (char c:cell) {
+        if (c<'0' || c>'9') return 1982; // All Chinese headers contain two characters.
+        width+=digits[c-'0'];
+    }
+    return width;
+}
+
+inline string phone_row(const array<string,5>& cells) {
+    constexpr int edges[]={2000,5300,8600,11900,15800};
+    string line;
+    int cursor=0;
+    for (size_t i=0;i<cells.size();++i) {
+        if (cells[i].empty()) continue;
+        int width=cell_width(cells[i]);
+        int gap=max(i?500:0,edges[i]-cursor-width);
+        int whole=gap/973,thin=gap%973/115,hairs=(gap%973%115+22)/45;
+        for (int n=whole;n>0;--n) line+="\u2003";
+        for (int n=thin;n>0;--n) line+="\u2009";
+        for (int n=hairs;n>0;--n) line+="\u200a";
+        cursor+=whole*973+thin*115+hairs*45+width;
+        line+=cells[i];
+    }
+    return line;
+}
+
+inline constexpr Number rounded(Number bytes,Number scale) {
+    return bytes/scale+(bytes%scale>=(scale+1)/2);
+}
+
+struct DisplayUnit {
+    Number scale;
+    string label;
+    string heading() const { return phone_row({"单位",label,label,label,""}); }
+    string value(Number bytes) const {
+        if (bytes && bytes<scale) return "<1";
+        return to_string(rounded(bytes,scale));
+    }
+};
+
+inline DisplayUnit display_unit(Number largest) {
+    // Four digits keep small ports readable when the device already counts GB.
+    static constexpr const char* units[]={"B","KB","MB","GB","TB","PB","EB"};
+    Number scale=1;
+    size_t i=0;
+    while (rounded(largest,scale)>=10000) {
+        scale*=1000;
+        ++i;
+    }
+    return {scale,units[i]};
+}
+
+inline string usage_row(string rank,const Amount& a,const DisplayUnit& unit,string port) {
+    string up=unit.value(a.tx),down=unit.value(a.rx),total=unit.value(a.total());
+    // Let the larger remainder take the spare unit, preserving a rounded row sum.
+    Number scale=unit.scale;
+    if (min(a.tx,a.rx)>=scale && rounded(a.total(),scale)==a.tx/scale+a.rx/scale+1) {
+        bool extra_up=a.tx%scale>=a.rx%scale;
+        up=to_string(a.tx/scale+extra_up);
+        down=to_string(a.rx/scale+!extra_up);
+    }
+    return phone_row({rank,up,down,total,port});
 }
 
 inline string local_stamp(time_t stamp,const char* format) {
@@ -63,17 +133,16 @@ inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_
     });
     const auto& device=sums.front();
     auto first=max<Number>(start,s.first);
-    string title=local_stamp(start,"%Y 年 %m 月");
     const string line=plain?"\n":"\\n";
-    string text=title+" · 设备流量";
-    if (!s.fresh()) text+=line+"⚠ 采集已暂停或数据延迟";
-    text+=line+"总计   "+readable(device.total())+
-          line+"↑ 上传   "+readable(device.tx)+"     ↓ 下载   "+readable(device.rx);
-    if (s.last>=first)
-        text+=line+local_stamp(first,"%m/%d %H:%M")+" — "+local_stamp(s.last,"%m/%d %H:%M:%S");
-    else text+=line+"本月暂无采样";
-    if (s.gaps) text+=line+"采集历史中有间断";
-    if (end>offset) text+=line+line+"端口排行 · 按收发总量";
+    auto device_unit=display_unit(device.total());
+    string text=phone_row({"本月","上传","下载","合计","端口"})+line+device_unit.heading()+
+                line+usage_row("总计",device,device_unit,"—");
+    auto port_unit=device_unit;
+    if (end>offset) {
+        text+=line+"────────────────";
+        port_unit=display_unit(sums[keys[offset]].total());
+        if (port_unit.scale!=device_unit.scale) text+=line+port_unit.heading();
+    }
     string ports;
     for (size_t i=offset;i<end;++i) {
         auto key=keys[i];
@@ -82,9 +151,16 @@ inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_
             if (!ports.empty()) ports+=',';
             ports+="{\"rank\":"+to_string(i+1)+",\"port\":"+to_string(key)+","+a.fields()+"}";
         }
-        text+=line+to_string(i+1)+".  "+to_string(key)+"   ·   "+readable(a.total());
+        text+=line+usage_row(to_string(i+1),a,port_unit,to_string(key));
     }
-    if (count>end) text+=line+"共 "+to_string(count)+" 个端口，显示第 "+to_string(offset+1)+"–"+to_string(end)+" 名";
+    if (count && end<=offset) text+=line+"本页无端口数据";
+    if (end>offset && (offset || count>end))
+        text+=line+"第 "+to_string(offset+1)+"–"+to_string(end)+" 名 · 共 "+to_string(count)+" 个端口";
+    if (s.last>=first) {
+        text+=line+local_stamp(first,"%m/%d %H:%M")+" – "+local_stamp(s.last,"%m/%d %H:%M:%S");
+        if (!s.fresh()) text+=line+"⚠ 采集已暂停或数据延迟";
+        if (s.gaps) text+=line+"采集历史中有间断";
+    } else text+=line+"本月暂无采样";
     if (plain) return text;
     return "{"+s.fields()+",\"from\":"+to_string(first)+",\"to\":"+to_string(s.last+1)+
            ",\"month\":\""+local_stamp(start,"%Y-%m")+"\",\"device\":{"+device.fields()+

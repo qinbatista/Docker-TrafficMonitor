@@ -83,7 +83,7 @@
           "file": "src/month.hpp",
           "symbol": "monthly_body",
           "anchor": "inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,bool plain) {",
-          "summary": "Render the same device totals and port ranking as JSON or UTF-8 text."
+          "summary": "Sort by raw bytes, then build the same totals-first table for plain text and JSON."
         },
         {
           "id": "monthly-route",
@@ -91,6 +91,27 @@
           "symbol": "serve",
           "anchor": "if (!read_key.empty()) server.Get(\"/v1/month\",[&](const Request& req,Response& res){",
           "summary": "Keep the same read key on both formats and return readable errors."
+        },
+        {
+          "id": "columns",
+          "file": "src/month.hpp",
+          "symbol": "phone_row",
+          "anchor": "inline string phone_row(const array<string,5>& cells) {",
+          "summary": "Right-align five proportional text cells to absolute column edges."
+        },
+        {
+          "id": "units",
+          "file": "src/month.hpp",
+          "symbol": "display_unit",
+          "anchor": "inline DisplayUnit display_unit(Number largest) {",
+          "summary": "Choose one integer SI scale per section and cap values at four digits."
+        },
+        {
+          "id": "usage-row",
+          "file": "src/month.hpp",
+          "symbol": "usage_row",
+          "anchor": "inline string usage_row(string rank,const Amount& a,const DisplayUnit& unit,string port) {",
+          "summary": "Present nonzero fractions and distribute row rounding across upload and download."
         }
       ]
     },
@@ -156,6 +177,13 @@
           "symbol": "check_workflow",
           "anchor": "def check_workflow():",
           "summary": "Check key isolation, empty cases and the direct link from the response text to the Quick Look input."
+        },
+        {
+          "id": "table-test",
+          "file": "tests/integration.py",
+          "symbol": "check_display_units",
+          "anchor": "def check_display_units(stamp, token, monthly):",
+          "summary": "Exercise independently scaled device and port rows, tied ranks, empty pages and five-digit ports."
         }
       ]
     }

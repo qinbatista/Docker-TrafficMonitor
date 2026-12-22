@@ -1,6 +1,6 @@
 CXX ?= c++
 OUT ?= build
-IMAGE ?= traffic-monitor:1.1.1
+IMAGE ?= traffic-monitor:1.1.2
 
 .PHONY: collector forward api check
 collector: $(OUT)/collector

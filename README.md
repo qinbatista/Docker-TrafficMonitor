@@ -17,7 +17,7 @@ mkdir -p "$TRAFFIC_STORAGE/db"
 test -s "$TRAFFIC_STORAGE/ingest.key" || openssl rand -hex 32 > "$TRAFFIC_STORAGE/ingest.key"
 ```
 
-2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.1`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.1-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
+2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.2`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.2-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
 
 ```sh
 make api          # skip when using the release archive
@@ -63,6 +63,8 @@ The database keeps one hour of second-level samples, plus minute aggregates and 
 ## Monthly report on iPhone
 
 The optional `GET /v1/month?limit=10&offset=0` route returns the current calendar month through the latest committed sample. The JSON includes device totals, a ranked `ports` list, `port_count`, `next_offset` and a Chinese `summary` field. For direct display, Apple Shortcuts requests `/v1/month?format=text&limit=10` and reads UTF-8 text. Authentication, pagination and sampling are identical. A failed request carries a readable error and retains its HTTP status. Each port combines local TCP and UDP traffic across interfaces. Ordering uses combined bytes descending, then port number ascending. The default page has 10 entries. The maximum is 1,000. Each request reads the latest data, so rankings can change between pages.
+
+The phone table shows upload, download and combined traffic with the device total first. Port rows below the divider show their rank and local port. Each section uses one decimal SI unit sized to fit four whole digits. A second unit line appears only when the ports need a different scale. A positive amount below one unit appears as `<1`. Sorting and JSON byte counts retain full precision.
 
 The device total comes from interface counters. The port ranking uses separate socket counters. The summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
 
