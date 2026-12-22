@@ -75,22 +75,22 @@
           "id": "month",
           "file": "src/month.hpp",
           "symbol": "Monthly::report",
-          "anchor": "string report(size_t limit,size_t offset) {",
+          "anchor": "string report(size_t limit,size_t offset,bool plain) {",
           "summary": "Cache completed minutes and refresh the open minute in one snapshot."
         },
         {
           "id": "ranking",
           "file": "src/month.hpp",
-          "symbol": "monthly_json",
-          "anchor": "inline string monthly_json(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset) {",
-          "summary": "Keep physical counters separate from the descending port list."
+          "symbol": "monthly_body",
+          "anchor": "inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,bool plain) {",
+          "summary": "Render the same device totals and port ranking as JSON or UTF-8 text."
         },
         {
           "id": "monthly-route",
           "file": "src/api.cpp",
           "symbol": "serve",
           "anchor": "if (!read_key.empty()) server.Get(\"/v1/month\",[&](const Request& req,Response& res){",
-          "summary": "Require the separate report key and restrict pagination."
+          "summary": "Keep the same read key on both formats and return readable errors."
         }
       ]
     },
@@ -141,7 +141,7 @@
           "file": "macos/shortcut.py",
           "symbol": "workflow",
           "anchor": "def workflow(origin, limit):",
-          "summary": "Build the monthly Shortcut with a private key file reference."
+          "summary": "Bind the protected text reply to Show Result and stop on missing data."
         },
         {
           "id": "relay",
@@ -149,6 +149,13 @@
           "symbol": "main",
           "anchor": "int main(int argc,char** argv) {",
           "summary": "Bind a dedicated dual-stack listener for an optional TLS gateway."
+        },
+        {
+          "id": "shortcut-test",
+          "file": "tests/shortcut.py",
+          "symbol": "check_workflow",
+          "anchor": "def check_workflow():",
+          "summary": "Check empty result handling, file, request and output connections without personal credentials."
         }
       ]
     }

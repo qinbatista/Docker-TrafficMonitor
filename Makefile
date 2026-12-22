@@ -1,6 +1,6 @@
 CXX ?= c++
 OUT ?= build
-IMAGE ?= traffic-monitor:1.1.0
+IMAGE ?= traffic-monitor:1.1.1
 
 .PHONY: collector forward api check
 collector: $(OUT)/collector
@@ -19,5 +19,6 @@ api:
 	docker build -t "$(IMAGE)" .
 
 check: collector api
+	python3 -B tests/shortcut.py
 	python3 -B tests/collector.py "$(OUT)/collector"
 	python3 -B tests/integration.py "$(IMAGE)"

@@ -13,7 +13,7 @@ def docker(*args, data=None):
     return subprocess.check_output(["docker", *args], input=data, text=True, timeout=50).strip()
 
 
-def call(path, body=None, token="", expected=200):
+def call(path, body=None, token="", expected=200, plain=False):
     headers = {"Authorization": "Bearer " + token} if token else {}
     req = urllib.request.Request(base + path, None if body is None else body.encode(), headers)
     try:
@@ -23,6 +23,11 @@ def call(path, body=None, token="", expected=200):
     with reply:
         raw = reply.read()
         assert reply.status == expected, (reply.status, raw[:150])
+        if plain:
+            assert reply.headers.get_content_type() == "text/plain"
+            assert reply.headers.get_content_charset() == "utf-8"
+            return raw.decode("utf-8")
+        assert reply.headers.get_content_type() == "application/json"
         return json.loads(raw)
 
 
@@ -69,11 +74,16 @@ with ExitStack() as cleanup:
         frame = f"{stamp} 1000\nen0 0 0 1000 800\nen1 0 0 14 16\nen0 6 4321 317 20\nen0 17 4321 2 7\n"
         call(post, frame, expected=401)
         call(post, frame, monthly, 401)
-        call("/v1/month", expected=401)
+        mobile = "/v1/month?format=text&limit=10"
+        denied = call("/v1/month", expected=401)
+        assert denied["summary"] == denied["error"] == call(mobile, expected=401, plain=True)
+        assert "验证失败" in denied["summary"] and monthly not in denied["summary"] and token not in denied["summary"]
         call("/v1/month", token=token, expected=401)
-        for bad in ("limit=0", "limit=1001", "limit=1&limit=2", "offset=-1", "from=1"):
+        for bad in ("limit=0", "limit=1001", "limit=1&limit=2", "offset=-1", "from=1", "format=pdf", "format=json&format=text"):
             call("/v1/month?" + bad, token=monthly, expected=400)
         assert call("/v1/month", token=monthly)["ports"] == []
+        assert "本月暂无采样" in call(mobile, token=monthly, plain=True)
+        assert "参数" in call(mobile + "&offset=-1", token=monthly, expected=400, plain=True)
         call(post, frame + "en0 6 4321 1 3\n", token, 400)
         call(post, frame + "en0 6 65536 1 3\n", token, 400)
         assert call(post, frame, token)["stored"]
@@ -101,12 +111,15 @@ with ExitStack() as cleanup:
         assert [p["total_bytes"] for p in report["ports"]] == [1098, 353]
         assert report["summary"].index("上传") < report["summary"].index("下载") < report["summary"].index("4322") < report["summary"].index("4321")
         assert report["port_count"] == 2 and report["next_offset"] is None
+        message = call(mobile, token=monthly, plain=True)
+        assert message == report["summary"] and len(message.splitlines()) >= 7
+        assert call("/v1/month?format=json", token=monthly)["ports"] == report["ports"]
         assert call("/v1/month?offset=1", token=monthly)["ports"] == report["ports"][1:]
         docker("restart", "-t", "4", cid)
         assert ready()["sample_count"] == 2
         assert call("/v1/traffic")["rows"][0]["total_bytes"] == 1841
         assert call("/v1/month", token=monthly)["ports"] == report["ports"]
-        print("PASS counters, read key isolation, monthly summary, ranking and restart")
+        print("PASS counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
     except Exception:
         print(docker("logs", "--tail", "12", cid), file=sys.stderr)
         raise

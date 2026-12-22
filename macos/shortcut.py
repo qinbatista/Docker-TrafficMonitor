@@ -34,14 +34,24 @@ def workflow(origin, limit):
         return {"WFSerializationType": "WFTextTokenAttachment",
                 "Value": {"Type": "ActionOutput", "OutputUUID": uid, "OutputName": name}}
 
-    key_file = action("documentpicker.open", "流量查询密钥", WFGetFilePath=KEY_PATH, WFShowFilePicker=False, WFFileErrorIfNotFound=True)
+    def require_value(value, error):
+        group = str(uuid.uuid4()).upper()
+        condition = {"Type": "Variable", "Variable": value}
+        action("conditional", "检查内容", GroupingIdentifier=group, WFControlFlowMode=0, WFCondition=101, WFInput=condition)
+        action("showresult", "提示", Text=text(error))
+        action("exit", "停止运行")
+        action("conditional", "结束检查", GroupingIdentifier=group, WFControlFlowMode=2)
+
+    key_file = action("documentpicker.open", "流量查询密钥", WFGetFilePath=KEY_PATH, WFShowFilePicker=False, WFFileErrorIfNotFound=False)
     key = action("detect.text", "只读密钥", WFInput=key_file)
+    require_value(key, "未读取到月报密钥。请在「文件」中检查 iCloud 云盘 → 快捷指令 → TrafficMonitor → api-key.txt。")
     header = {"WFItemType": 0, "WFKey": text("Authorization"), "WFValue": text("Bearer ", key)}
     headers = {"WFSerializationType": "WFDictionaryFieldValue", "Value": {"WFDictionaryFieldValueItems": [header]}}
-    endpoint = origin.rstrip("/") + "/v1/month?limit=" + str(limit)
+    endpoint = origin.rstrip("/") + "/v1/month?format=text&limit=" + str(limit)
     reply = action("downloadurl", "实时月报", WFURL=text(endpoint), WFHTTPMethod="GET", WFHTTPHeaders=headers, ShowHeaders=True)
-    summary = action("getvalueforkey", "本月流量与端口排行", WFInput=reply, WFDictionaryKey="summary", WFGetDictionaryValueType="Value")
-    action("showresult", "本月流量", Text=text("", summary))
+    summary = action("detect.text", "月报正文", WFInput=reply)
+    require_value(summary, "没有收到月报。请检查网络和快捷指令的联网权限，再试一次。")
+    action("showresult", "本月流量", Text=text("本月流量\n\n", summary))
     return {"WFWorkflowName": TITLE, "WFWorkflowActions": actions,
             "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 59662, "WFWorkflowIconStartColor": 946986751},
             "WFWorkflowMinimumClientVersion": 900, "WFWorkflowMinimumClientVersionString": "900",

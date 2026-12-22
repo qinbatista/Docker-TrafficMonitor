@@ -51,7 +51,7 @@ inline void add_minutes(Database& db,Totals& out,Number from,Number until) {
     }
 }
 
-inline string monthly_json(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset) {
+inline string monthly_body(const Totals& sums,const Status& s,time_t start,size_t limit,size_t offset,bool plain) {
     vector<unsigned> keys;
     for (unsigned port=1;port<sums.size();++port)
         if (sums[port].total()) keys.push_back(port);
@@ -64,24 +64,28 @@ inline string monthly_json(const Totals& sums,const Status& s,time_t start,size_
     const auto& device=sums.front();
     auto first=max<Number>(start,s.first);
     string title=local_stamp(start,"%Y 年 %m 月");
+    const string line=plain?"\n":"\\n";
     string text=title+" · 设备流量";
-    if (!s.fresh()) text+="\\n⚠ 采集已暂停或数据延迟";
-    text+="\\n总计   "+readable(device.total())+
-          "\\n↑ 上传   "+readable(device.tx)+"     ↓ 下载   "+readable(device.rx);
+    if (!s.fresh()) text+=line+"⚠ 采集已暂停或数据延迟";
+    text+=line+"总计   "+readable(device.total())+
+          line+"↑ 上传   "+readable(device.tx)+"     ↓ 下载   "+readable(device.rx);
     if (s.last>=first)
-        text+="\\n"+local_stamp(first,"%m/%d %H:%M")+" — "+local_stamp(s.last,"%m/%d %H:%M:%S");
-    else text+="\\n本月暂无采样";
-    if (s.gaps) text+="\\n采集历史中有间断";
-    if (end>offset) text+="\\n\\n端口排行 · 按收发总量";
+        text+=line+local_stamp(first,"%m/%d %H:%M")+" — "+local_stamp(s.last,"%m/%d %H:%M:%S");
+    else text+=line+"本月暂无采样";
+    if (s.gaps) text+=line+"采集历史中有间断";
+    if (end>offset) text+=line+line+"端口排行 · 按收发总量";
     string ports;
     for (size_t i=offset;i<end;++i) {
         auto key=keys[i];
         const auto& a=sums[key];
-        if (!ports.empty()) ports+=',';
-        ports+="{\"rank\":"+to_string(i+1)+",\"port\":"+to_string(key)+","+a.fields()+"}";
-        text+="\\n"+to_string(i+1)+".  "+to_string(key)+"   ·   "+readable(a.total());
+        if (!plain) {
+            if (!ports.empty()) ports+=',';
+            ports+="{\"rank\":"+to_string(i+1)+",\"port\":"+to_string(key)+","+a.fields()+"}";
+        }
+        text+=line+to_string(i+1)+".  "+to_string(key)+"   ·   "+readable(a.total());
     }
-    if (count>end) text+="\\n共 "+to_string(count)+" 个端口，显示第 "+to_string(offset+1)+"–"+to_string(end)+" 名";
+    if (count>end) text+=line+"共 "+to_string(count)+" 个端口，显示第 "+to_string(offset+1)+"–"+to_string(end)+" 名";
+    if (plain) return text;
     return "{"+s.fields()+",\"from\":"+to_string(first)+",\"to\":"+to_string(s.last+1)+
            ",\"month\":\""+local_stamp(start,"%Y-%m")+"\",\"device\":{"+device.fields()+
            "},\"port_count\":"+to_string(count)+",\"next_offset\":"+
@@ -93,7 +97,7 @@ class Monthly {
     Number month=0,first=0,through=0;
     Totals completed;
 public:
-    string report(size_t limit,size_t offset) {
+    string report(size_t limit,size_t offset,bool plain) {
         lock_guard hold(guard);
         Database db(SQLITE_OPEN_READONLY);
         db.exec("BEGIN");
@@ -116,7 +120,7 @@ public:
         auto current=completed;
         if (open_minute>=start) add_minutes(db,current,open_minute,open_minute+60);
         db.exec("COMMIT");
-        return monthly_json(current,s,start,limit,offset);
+        return monthly_body(current,s,start,limit,offset,plain);
     }
 };
 } // namespace traffic

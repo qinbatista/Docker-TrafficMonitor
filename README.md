@@ -17,7 +17,7 @@ mkdir -p "$TRAFFIC_STORAGE/db"
 test -s "$TRAFFIC_STORAGE/ingest.key" || openssl rand -hex 32 > "$TRAFFIC_STORAGE/ingest.key"
 ```
 
-2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.0`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.0-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
+2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.1.1`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.1.1-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
 
 ```sh
 make api          # skip when using the release archive
@@ -62,7 +62,7 @@ The database keeps one hour of second-level samples, plus minute aggregates and 
 
 ## Monthly report on iPhone
 
-The optional `GET /v1/month?limit=10&offset=0` route returns the current calendar month through the latest committed sample. The JSON includes device totals, a ranked `ports` list, `port_count`, `next_offset` and a Chinese `summary` for Apple Shortcuts. Each port combines local TCP and UDP traffic across interfaces. Ordering uses combined bytes descending, then port number ascending. The default page has 10 entries. The maximum is 1,000. Each request reads the latest data, so rankings can change between pages.
+The optional `GET /v1/month?limit=10&offset=0` route returns the current calendar month through the latest committed sample. The JSON includes device totals, a ranked `ports` list, `port_count`, `next_offset` and a Chinese `summary` field. For direct display, Apple Shortcuts requests `/v1/month?format=text&limit=10` and reads UTF-8 text. Authentication, pagination and sampling are identical. A failed request carries a readable error and retains its HTTP status. Each port combines local TCP and UDP traffic across interfaces. Ordering uses combined bytes descending, then port number ascending. The default page has 10 entries. The maximum is 1,000. Each request reads the latest data, so rankings can change between pages.
 
 The device total comes from interface counters. The port ranking uses separate socket counters. The summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
 
@@ -108,7 +108,7 @@ printf 'Authorization: Bearer %s\n' "$(cat "$TRAFFIC_STORAGE/summary.key")" |
 python3 -B macos/shortcut.py https://example.com --limit 10 --work "$WORK" --output "$OUTPUT"
 ```
 
-With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. To rotate the read key, update both copies and recreate the API container with the private override.
+With [iCloud sync](https://support.apple.com/guide/shortcuts-mac/apdb3a4240b0/mac) enabled on both devices, run **本月流量** on iPhone. The first run may ask for permission to read the file and connect to the gateway. For upgrades, replace the existing shortcut when prompted. A missing key or an empty reply stops the shortcut with a message. If the phone cannot connect, open the monthly URL in Safari without credentials. A 401 response confirms the phone can reach the gateway. Never place credentials in the URL. To rotate the read key, update both copies and recreate the API container with the private override.
 
 ## Ingest counters
 
