@@ -190,7 +190,7 @@ static int serve() {
             check(plain || picture || format=="json","invalid format");
             for (auto& [k,v]:req.params)
                 check((k=="limit" || k=="offset" || k=="format") && req.get_param_value_count(k)==1,"invalid parameter");
-            auto limit=req.has_param("limit")?integer(req.get_param_value("limit"),1,picture?10:1000):10;
+            auto limit=req.has_param("limit")?integer(req.get_param_value("limit"),1,picture?32:1000):10;
             auto offset=req.has_param("offset")?integer(req.get_param_value("offset"),0,65535):0;
             reply(200,monthly.report(limit,offset,format));
         } catch (const BadInput&) {

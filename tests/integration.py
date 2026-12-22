@@ -65,7 +65,7 @@ def read_image(key, rows, query=""):
         assert crc == zlib.crc32(kind + payload)
         if kind == b"IHDR":
             width, height, depth, color = struct.unpack_from(">IIBB", payload)
-            assert (width, height) == (1170, 3 * (261 + max(1, rows) * 37))
+            assert (width, height) == (1170, 3 * (74 + rows * 18))
             assert depth == 8 and color == 2
         elif kind == b"IDAT":
             scanlines = zlib.decompress(payload)
@@ -74,19 +74,25 @@ def read_image(key, rows, query=""):
     return scanlines
 
 
-def check_rank_bars(monthly):
+def check_compact_image(monthly):
     pixels = read_image(monthly, 2)
+    stride = 1170 * 3 + 1
 
-    def color_at(x, y):
-        index = y * 3 * (1170 * 3 + 1) + 1 + x * 9
+    def edge(y):
+        index = y * 3 * stride + 1
         return pixels[index:index + 3].hex()
 
-    # The first row has 99 bytes sent and 999 received. The next total is 353.
-    assert color_at(20, 251) == "6ae0c2"
-    assert color_at(300, 251) == "81baff"
-    assert color_at(300, 288) == "304560"
-    assert color_at(20, 110) == "6ae0c2" and color_at(300, 110) == "81baff"
-    read_image(monthly, 1, "&offset=1")
+    assert edge(0) == edge(74) == "0d1624"
+    assert edge(30) == "304560" and edge(52) == "1b3451"
+    assert edge(92) == edge(109) == "132134"
+    summary = slice(52 * 3 * stride, 74 * 3 * stride)
+    row = slice(74 * 3 * stride, 92 * 3 * stride)
+    assert bytes.fromhex("6ae0c2") in pixels[summary]
+    assert bytes.fromhex("81baff") in pixels[summary]
+    first = read_image(monthly, 1, "&limit=1")
+    second = read_image(monthly, 1, "&offset=1")
+    assert first[summary] == pixels[summary] == second[summary]
+    assert first[row] == pixels[row] and second[row] != first[row]
     read_image(monthly, 0, "&offset=65535")
 
 
@@ -124,6 +130,15 @@ def check_display_units(stamp, token, monthly):
     assert "本页无端口数据" in call("/v1/month?offset=99", token=monthly)["summary"]
 
 
+def check_full_page(stamp, token, monthly):
+    lines = "".join(f"en0 6 {port} 1000 2000\n" for port in range(10000, 10032))
+    frame = f"{stamp} 1000\nen0 0 0 1 1\n" + lines
+    assert call("/internal/sample", frame, token)["stored"]
+    read_image(monthly, 32, "&limit=32")
+    read_image(monthly, 10)
+    read_image(monthly, 5, "&offset=32&limit=32")
+
+
 with ExitStack() as cleanup:
     prefix = "traffic-check-" + secrets.token_hex(6)
     token = secrets.token_hex(32)
@@ -156,7 +171,7 @@ with ExitStack() as cleanup:
         mobile = "/v1/month?format=text&limit=10"
         call("/v1/month?format=png", expected=401)
         call("/v1/month?format=png", token=token, expected=401)
-        call("/v1/month?format=png&limit=11", token=monthly, expected=400)
+        call("/v1/month?format=png&limit=33", token=monthly, expected=400)
         read_image(monthly, 0)
         denied = call("/v1/month", expected=401)
         assert denied["summary"] == denied["error"] == call(mobile, expected=401, plain=True)
@@ -193,7 +208,7 @@ with ExitStack() as cleanup:
         assert report["device"] == {"total_bytes": 1841, "tx_bytes": 826, "rx_bytes": 1015}
         assert [p["total_bytes"] for p in report["ports"]] == [1098, 353]
         check_table(report["summary"])
-        check_rank_bars(monthly)
+        check_compact_image(monthly)
         assert report["port_count"] == 2 and report["next_offset"] is None
         message = call(mobile, token=monthly, plain=True)
         assert message == report["summary"] and len(message.splitlines()) >= 7
@@ -204,6 +219,7 @@ with ExitStack() as cleanup:
         assert call("/v1/traffic")["rows"][0]["total_bytes"] == 1841
         assert call("/v1/month", token=monthly)["ports"] == report["ports"]
         check_display_units(stamp + 2, token, monthly)
+        check_full_page(stamp + 3, token, monthly)
         print("PASS PNG, phone table, counters, read key isolation, text and JSON reports, useful errors, ranking and restart")
     except Exception:
         print(docker("logs", "--tail", "12", cid), file=sys.stderr)

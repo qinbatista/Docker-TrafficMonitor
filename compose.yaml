@@ -1,7 +1,7 @@
 name: traffic-monitor
 services:
   TrafficMonitor:
-    image: ${TRAFFIC_IMAGE:-traffic-monitor:1.2.0}
+    image: ${TRAFFIC_IMAGE:-traffic-monitor:1.2.1}
     pull_policy: never
     build: .
     container_name: TrafficMonitor

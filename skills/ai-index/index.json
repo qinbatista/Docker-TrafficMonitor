@@ -92,7 +92,7 @@
           "file": "src/api.cpp",
           "symbol": "serve",
           "anchor": "if (!read_key.empty()) server.Get(\"/v1/month\",[&](const Request& req,Response& res){",
-          "summary": "Require the same read key on all formats. Limit PNG to ten ports and keep errors separate from image data."
+          "summary": "Authenticate every report and cap PNG at 32 rows per page. Keep JSON and text limits independent."
         },
         {
           "id": "columns",
@@ -120,14 +120,14 @@
           "file": "src/month_image.cpp",
           "symbol": "month_image",
           "anchor": "string month_image(const Totals& sums,span<const unsigned> page,size_t count,size_t offset,",
-          "summary": "Draw the device summary, sampling status and sorted port rows into one private PNG."
+          "summary": "Render a fixed title, column labels and a highlighted device row. End at the last ranked port."
         },
         {
           "id": "image-port",
           "file": "src/month_image.cpp",
           "symbol": "port_row",
-          "anchor": "void port_row(Card& card,int i,size_t rank,unsigned key,const Amount& a,Number maximum) {",
-          "summary": "Scale each bar against the first port on this page. Color by upload and download."
+          "anchor": "void port_row(Card& card,int i,size_t rank,unsigned key,const Amount& a) {",
+          "summary": "Draw one 18-point port row with an absolute rank, direction columns and bold combined traffic."
         },
         {
           "id": "glyphs",
@@ -135,6 +135,13 @@
           "symbol": "main",
           "anchor": "int main() {",
           "summary": "Rasterize the report alphabet at build time. Include all new labels and retain notices."
+        },
+        {
+          "id": "image-header",
+          "file": "src/month_image.cpp",
+          "symbol": "headings",
+          "anchor": "void headings(Card& card,size_t offset,size_t rows,size_t count,Number first,const Status& s) {",
+          "summary": "Show page bounds and count on the title line. Reserve status warnings for missing, stale or interrupted collection."
         }
       ]
     },
@@ -185,7 +192,7 @@
           "file": "macos/shortcut.py",
           "symbol": "workflow",
           "anchor": "def workflow(origin, limit, *, as_text=False):",
-          "summary": "Preview the PNG response directly. Keep the optional UTF-8 dialog and stop on empty replies."
+          "summary": "Keep the ten-port PNG default and accept up to 32 ports. Preview the response directly and preserve the optional text dialog."
         },
         {
           "id": "relay",
@@ -213,7 +220,21 @@
           "file": "tests/integration.py",
           "symbol": "read_image",
           "anchor": "def read_image(key, rows, query=\"\"):",
-          "summary": "Verify private PNG dimensions, content type, chunk integrity and scanlines."
+          "summary": "Check private PNG framing, CRC and 74 fixed points plus 18 per visible port at triple resolution."
+        },
+        {
+          "id": "compact-test",
+          "file": "tests/integration.py",
+          "symbol": "check_compact_image",
+          "anchor": "def check_compact_image(monthly):",
+          "summary": "Check upload and download colors, device totals across pages, port order and alternating row backgrounds."
+        },
+        {
+          "id": "page-test",
+          "file": "tests/integration.py",
+          "symbol": "check_full_page",
+          "anchor": "def check_full_page(stamp, token, monthly):",
+          "summary": "Exercise the full 32-row limit, default ten and a partial final page."
         }
       ]
     }

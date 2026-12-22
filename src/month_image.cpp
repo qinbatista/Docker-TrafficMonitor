@@ -108,78 +108,56 @@ void amount(Card& card,int x,int y,Number bytes,Font face,Color color) {
     card.text(x-17,y,Unit,unit,muted);
 }
 
-void overview(Card& card,const Amount& device,Number first,const Status& s) {
-    card.rect(0,0,390,145,panel);
-    card.text(16,30,Title,U"本月流量",white);
-    if (s.last>=first) {
-        card.text(374,29,Note,local_stamp(s.last,"%Y/%m/%d  %H:%M:%S"),muted,true);
-    }
-    card.text(16,57,Label,U"设备总计",muted);
-    auto [number,unit]=size_label(device.total());
-    int edge=card.text(14,97,Big,number,white);
-    card.text(edge+6,96,Metric,unit,white);
-    for (bool upload:{true,false}) {
-        int y=upload?66:96;
-        Color tint=upload?up:down;
-        card.text(214,y,Icon,upload?U"↑":U"↓",tint);
-        card.text(232,y,Label,upload?U"上传":U"下载",tint);
-        amount(card,374,y,upload?device.tx:device.rx,Metric,tint);
-    }
-    int sent=device.total()?int(358.0*device.tx/device.total()+0.5):0;
-    card.rect(16,109,358,5,device.total()?down:rule);
-    card.rect(16,109,sent,5,up);
-    if (s.last<first) card.text(16,134,Small,U"本月暂无采样",muted);
+constexpr int title_height=30,header_height=22,summary_height=22,row_height=18;
+constexpr int summary_y=title_height+header_height,rows_y=summary_y+summary_height;
+constexpr int upload_edge=187,download_edge=284,total_edge=382;
+
+void traffic_row(Card& card,int y,const Amount& a,bool summary) {
+    const Font face=summary?Strong:Cell;
+    amount(card,upload_edge,y,a.tx,face,summary?up:white);
+    amount(card,download_edge,y,a.rx,face,summary?down:white);
+    amount(card,total_edge,y,a.total(),Strong,white);
+}
+
+void headings(Card& card,size_t offset,size_t rows,size_t count,Number first,const Status& s) {
+    card.text(8,21,Title,U"本月流量",white);
+    if (s.last<first) card.text(84,20,Small,U"本月暂无采样",muted);
+    else if (!s.fresh()) card.text(84,20,Small,U"采集延迟",warn);
+    else if (s.gaps) card.text(84,20,Small,U"采集有间断",warn);
+    if (count && !rows) card.text(382,20,Small,U"本页无端口数据",muted,true);
     else {
-        card.text(16,134,Small,U"统计开始",muted);
-        card.text(66,134,Note,local_stamp(first,"%m/%d %H:%M"),white);
-        if (!s.fresh()) card.text(374,134,Small,U"采集延迟",warn,true);
-        else if (s.gaps) card.text(374,134,Small,U"采集有间断",warn,true);
+        string range;
+        if (rows<count) range=to_string(offset+1)+"-"+to_string(offset+rows)+" / ";
+        card.text(342,20,Note,range+to_string(count),muted,true);
+        card.text(382,20,Small,U"个端口",muted,true);
     }
+    card.rect(0,title_height,390,1,rule);
+    int y=title_height+16;
+    card.text(38,y,Label,U"排名",muted,true);
+    card.text(92,y,Label,U"端口",port,true);
+    card.text(upload_edge-4,y,Label,U"上传",up,true);
+    card.text(download_edge-4,y,Label,U"下载",down,true);
+    card.text(total_edge-4,y,Label,U"合计",white,true);
 }
 
-void headings(Card& card,size_t offset,size_t rows,size_t count) {
-    card.text(16,176,Title,U"端口排行",white);
-    if (rows) {
-        string range=to_string(offset+1)+"-"+to_string(offset+rows)+"  /  "+to_string(count);
-        card.text(374,175,Note,range,muted,true);
-    }
-    card.rect(16,190,358,1,rule);
-    card.text(22,211,Note,string("#"),muted);
-    card.text(83,211,Label,U"端口",muted,true);
-    card.text(176,211,Label,U"上传",up,true);
-    card.text(273,211,Label,U"下载",down,true);
-    card.text(373,211,Label,U"合计",white,true);
-}
-
-void port_row(Card& card,int i,size_t rank,unsigned key,const Amount& a,Number maximum) {
-    int top=222+i*37,y=top+21;
-    if (i%2) card.rect(0,top,390,37,stripe);
-    card.text(rank>9999?36:31,y,Note,to_string(rank),rank==1?up:muted,true);
-    card.text(83,y,Strong,to_string(key),port,true);
-    amount(card,177,y,a.tx,Cell,up);
-    amount(card,274,y,a.rx,Cell,down);
-    amount(card,374,y,a.total(),Strong,white);
-    // The longest bar is the largest port on this page. Hue shows direction.
-    int length=max(1,int(358.0*a.total()/maximum+0.5));
-    int sent=int(double(length)*a.tx/a.total()+0.5);
-    card.rect(16,top+29,358,2,rule);
-    card.rect(16,top+29,length,2,down);
-    card.rect(16,top+29,sent,2,up);
+void port_row(Card& card,int i,size_t rank,unsigned key,const Amount& a) {
+    int top=rows_y+i*row_height,y=top+14;
+    if (i%2) card.rect(0,top,390,row_height,stripe);
+    card.text(38,y,Note,to_string(rank),muted,true);
+    card.text(92,y,Cell,to_string(key),port,true);
+    traffic_row(card,y,a,false);
 }
 } // namespace
 
 string month_image(const Totals& sums,span<const unsigned> page,size_t count,size_t offset,
                    Number first,const Status& status) {
-    int bottom=222+max(1,int(page.size()))*37;
-    Card card(bottom+39);
-    overview(card,sums.front(),first,status);
-    headings(card,offset,page.size(),count);
-    if (page.empty()) card.text(16,245,Small,U"本页无端口数据",muted);
+    Card card(rows_y+int(page.size())*row_height);
+    headings(card,offset,page.size(),count,first,status);
+    card.rect(0,summary_y,390,summary_height,panel);
+    card.text(8,summary_y+16,Label,U"设备总计",white);
+    traffic_row(card,summary_y+16,sums.front(),true);
     for (size_t i=0;i<page.size();++i)
-        port_row(card,int(i),offset+i+1,page[i],sums[page[i]],sums[page.front()].total());
-    card.rect(16,bottom+4,358,1,rule);
-    card.text(16,bottom+26,Small,U"设备总量按网卡统计",muted);
-    card.text(374,bottom+26,Small,U"端口按收发合计降序",muted,true);
+        port_row(card,int(i),offset+i+1,page[i],sums[page[i]]);
     return card.png();
 }
 } // namespace traffic

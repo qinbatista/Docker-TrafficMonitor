@@ -17,7 +17,7 @@ mkdir -p "$TRAFFIC_STORAGE/db"
 test -s "$TRAFFIC_STORAGE/ingest.key" || openssl rand -hex 32 > "$TRAFFIC_STORAGE/ingest.key"
 ```
 
-2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.2.0`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.2.0-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
+2. Build the service locally, or load the matching image from [GitHub Releases](https://github.com/qinbatista/Docker-TrafficMonitor/releases) using `docker load -i FILE.tar.gz`. The ARM64 archive uses `traffic-monitor:1.2.1`. After loading the AMD64 archive, set `export TRAFFIC_IMAGE=traffic-monitor:1.2.1-amd64`. The Docker engine user must be able to write the database directory and read the key. Compose defaults to UID and GID 65532. Set `TRAFFIC_UID` and `TRAFFIC_GID` if the shared filesystem requires a different user.
 
 ```sh
 make api          # skip when using the release archive
@@ -66,15 +66,15 @@ The optional `GET /v1/month` route returns the current calendar month through th
 
 | Format | Example request | Maximum entries | Result |
 | --- | --- | ---: | --- |
-| PNG | `/v1/month?format=png&limit=10` | 10 | One portrait image with device totals, sampling time and a port ranking |
+| PNG | `/v1/month?format=png&limit=10` | 32 | A compact mobile table with the device total and ranked ports |
 | Text | `/v1/month?format=text&limit=10` | 1,000 | UTF-8 table for a text dialog |
 | JSON (default) | `/v1/month?limit=10&offset=0` | 1,000 | Exact byte counts, `ports`, `port_count`, `next_offset` and the text `summary` |
 
-The image shows the device total at the top. Green means upload and blue means download. The top bar splits device traffic by direction. Each port bar compares that port with the largest port on the current page. Each number uses its own decimal SI unit. The text table uses a common unit per section and shows positive fractions below one unit as `<1`. Use `offset` to request the next group of ports.
+The PNG title shows the port count and flags missing, delayed or interrupted samples. A highlighted device row shows upload in green, download in blue and the combined total. Each port follows in rank order, with a decimal SI unit beside each value. The text table uses a common unit per section and shows positive fractions below one unit as `<1`. Use `offset` to request the next group of ports.
 
-The C++ service renders each PNG in memory. Ten ports fill a 1170 by 1893 pixel image. Shorter lists use less height. The build extracts only the required glyphs from Noto Sans CJK and Liberation Sans. The runtime contains the service and notices. It never writes report images to the database or to a file. Failed image requests return JSON with an HTTP error status.
+The C++ service renders each PNG in memory. The default ten rows fit in 1170 by 762 pixels. A full 32-row page is 1170 by 1950 pixels. The image ends at the last row. The build extracts only the required glyphs from Noto Sans CJK and Liberation Sans. The runtime contains the service and notices. It never writes report images to the database or to a file. Failed image requests return JSON with an HTTP error status.
 
-The device total comes from interface counters. The port ranking uses separate socket counters. The summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
+The device total comes from interface counters. The port ranking uses separate socket counters. The text summary shows the observed interval and reports stale collection. A first installation partway through the month covers only the time since sampling began.
 
 ### Enable the read route
 

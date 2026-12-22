@@ -66,10 +66,11 @@ def check_workflow(as_text=False):
 if __name__ == "__main__":
     check_workflow()
     check_workflow(as_text=True)
+    assert workflow("https://example.com", 32)["WFWorkflowName"] == "本月流量"
     try:
-        workflow("https://example.com", 11)
+        workflow("https://example.com", 33)
     except ValueError:
         pass
     else:
-        raise AssertionError("PNG shortcuts must fit on one screen")
+        raise AssertionError("PNG shortcuts have a 32-port limit")
     print("PASS PNG and text workflow structure, key isolation, blank handling and result binding")

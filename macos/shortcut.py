@@ -21,7 +21,7 @@ def text(prefix, ref=None):
 
 
 def workflow(origin, limit, *, as_text=False):
-    maximum = 100 if as_text else 10
+    maximum = 100 if as_text else 32
     address = urlsplit(origin)
     if (address.scheme != "https" or not address.hostname or address.username is not None or
             address.path not in ("", "/") or address.query or address.fragment or not 1 <= limit <= maximum):

@@ -47,21 +47,18 @@ int main() {
     cout<<R"(#pragma once
 #include <stdexcept>
 namespace traffic::ink {
-enum Font {Title, Label, Small, Metric, Big, Cell, Strong, Unit, Note, Icon};
+enum Font {Title, Label, Small, Cell, Strong, Unit, Note};
 struct Glyph { int w,h,left,top,advance; const char* mask; };
 inline Glyph glyph(Font style,char32_t c) {
     switch(style) {
 )";
-    face(library,heavy,2,"Title",18,U"本月流量端口排行");
-    face(library,heavy,2,"Label",13,U"上传下载合计端口设备总流量排名");
-    face(library,han,2,"Small",11,U"统计时段从开始至更新于暂无采样设备总量按网卡端口收发合计降序排行个前共第名采集延迟有间断本月页无数据实时显示记录");
-    face(library,bold,0,"Metric",19,numbers+units);
-    face(library,bold,0,"Big",37,numbers);
-    face(library,regular,0,"Cell",14,numbers);
-    face(library,bold,0,"Strong",14,numbers);
-    face(library,regular,0,"Unit",10,units+U"%");
-    face(library,regular,0,"Note",12,numbers+U":/- #%");
-    face(library,heavy,2,"Icon",14,U"↑↓");
+    face(library,heavy,2,"Title",16,U"本月流量");
+    face(library,heavy,2,"Label",12,U"上传下载合计端口设备总排名");
+    face(library,han,2,"Small",12,U"本月暂无采样集延迟有间断页端口数据个");
+    face(library,regular,0,"Cell",13,numbers);
+    face(library,bold,0,"Strong",13,numbers);
+    face(library,regular,0,"Unit",10,units);
+    face(library,regular,0,"Note",12,numbers+U"/- ");
     cout<<"} throw std::runtime_error(\"Unknown report glyph\");\n}\n}\n";
     FT_Done_FreeType(library);
 }
