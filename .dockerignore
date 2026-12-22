@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!src/
+src/*
+!src/api.cpp
+!src/store.hpp
+!src/NOTICE

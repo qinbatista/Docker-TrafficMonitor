@@ -1,0 +1,15 @@
+/Cache/
+/build/
+/private/
+/data/
+.env
+.DS_Store
+*.db
+*.db-*
+*.sqlite*
+*.log
+__pycache__/
+skills/ai-index/cache/current.json
+
+ingest.key
+*.tar.gz

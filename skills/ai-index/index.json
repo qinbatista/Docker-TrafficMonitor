@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "repository": "skills/ai-index/rules/repository.md",
+    "structure": "skills/ai-index/rules/structure.md",
+    "verification": "skills/ai-index/rules/verification.md"
+  },
+  "modules": [
+    {
+      "id": "collector",
+      "summary": "macOS counters, deltas and local delivery",
+      "document": "skills/ai-index/modules/collector.md",
+      "sources": [
+        "src/collector.cpp"
+      ],
+      "dependencies": [],
+      "code_targets": [
+        {
+          "id": "interfaces",
+          "file": "src/collector.cpp",
+          "symbol": "read_interfaces",
+          "anchor": "static Interfaces read_interfaces(const set<string>& wanted) {",
+          "summary": "Read 64-bit device counters."
+        },
+        {
+          "id": "flow",
+          "file": "src/collector.cpp",
+          "symbol": "Flow::update",
+          "anchor": "void update(Dict d,unsigned proto,U64 began,Ports& totals) {",
+          "summary": "Compute non-overlapping per-flow byte deltas."
+        },
+        {
+          "id": "send",
+          "file": "src/collector.cpp",
+          "symbol": "Sender::submit",
+          "anchor": "void submit(time_t ts,string body) {",
+          "summary": "Bound sample retry time and memory."
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "summary": "Counter input, live and history queries",
+      "document": "skills/ai-index/modules/api.md",
+      "sources": [
+        "src/api.cpp",
+        "src/store.hpp",
+        "src/NOTICE"
+      ],
+      "dependencies": [],
+      "code_targets": [
+        {
+          "id": "batch",
+          "file": "src/store.hpp",
+          "symbol": "parse_frame",
+          "anchor": "inline Frame parse_frame(const string& body) {",
+          "summary": "Validate batches before storage."
+        },
+        {
+          "id": "commit",
+          "file": "src/store.hpp",
+          "symbol": "Store::commit",
+          "anchor": "bool commit(const Frame& f) {",
+          "summary": "Deduplicate and commit one sample atomically."
+        },
+        {
+          "id": "report",
+          "file": "src/api.cpp",
+          "symbol": "report",
+          "anchor": "static string report(const Request& req, bool live) {",
+          "summary": "Select scope, time buckets, filters and pagination."
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "summary": "Docker image, startup and tests",
+      "document": "skills/ai-index/modules/operations.md",
+      "sources": [
+        "Dockerfile",
+        "Makefile",
+        "compose.yaml",
+        "macos/start-agent.sh",
+        "tests",
+        "README.md",
+        ".agents/skills/testing-skill/SKILL.md"
+      ],
+      "dependencies": [
+        {
+          "module": "api",
+          "reason": "Expose the local read endpoints and mount the database."
+        },
+        {
+          "module": "collector",
+          "reason": "Build and register the host process."
+        }
+      ],
+      "code_targets": [
+        {
+          "id": "agent",
+          "file": "macos/start-agent.sh",
+          "symbol": "launchctl",
+          "anchor": "launchctl bootstrap \"$domain\" \"$plist\"",
+          "summary": "Register the per-user host collector."
+        },
+        {
+          "id": "restart",
+          "file": "tests/integration.py",
+          "symbol": "ready",
+          "anchor": "def ready():",
+          "summary": "Verify the isolated API returns after restart."
+        }
+      ]
+    }
+  ]
+}
