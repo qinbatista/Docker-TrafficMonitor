@@ -56,14 +56,17 @@ static void relay(int incoming,int target) {
 }
 
 int main(int argc,char** argv) {
-    if (argc!=3 || !port(argv[1]) || !port(argv[2]) || port(argv[1])==port(argv[2])) return 2;
+    if ((argc!=3 && argc!=4) || !port(argv[1]) || !port(argv[2]) || port(argv[1])==port(argv[2])) return 2;
     signal(SIGPIPE,SIG_IGN);
     int listener=socket(AF_INET6,SOCK_STREAM,0);
-    int off=0;
+    int ipv6=argc==4, reuse=1;
     sockaddr_in6 bind_to{};
     bind_to.sin6_family=AF_INET6;
     bind_to.sin6_port=htons(port(argv[1]));
-    if (listener<0 || setsockopt(listener,IPPROTO_IPV6,IPV6_V6ONLY,&off,sizeof off) ||
+    if (ipv6 && (inet_pton(AF_INET6,argv[3],&bind_to.sin6_addr)!=1 ||
+        IN6_IS_ADDR_UNSPECIFIED(&bind_to.sin6_addr) || IN6_IS_ADDR_V4MAPPED(&bind_to.sin6_addr))) return 2;
+    if (listener<0 || setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof reuse) ||
+        setsockopt(listener,IPPROTO_IPV6,IPV6_V6ONLY,&ipv6,sizeof ipv6) ||
         ::bind(listener,reinterpret_cast<sockaddr*>(&bind_to),sizeof bind_to) || listen(listener,48)) {
         perror("exclusive TCP listener");
         return 1;

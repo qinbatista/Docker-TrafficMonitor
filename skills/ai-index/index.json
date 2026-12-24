@@ -152,6 +152,7 @@
       "sources": [
         "Dockerfile",
         "Makefile",
+        "compose.mobile.yaml",
         "compose.yaml",
         "macos/start-agent.sh",
         "tests",
@@ -160,6 +161,7 @@
         ".dockerignore",
         ".gitignore",
         "macos/shortcut.py",
+        "macos/store_copy.py",
         "macos/forward.cpp"
       ],
       "dependencies": [
