@@ -2,16 +2,21 @@ CXX ?= c++
 OUT ?= build
 IMAGE ?= traffic-monitor:1.2.1
 
-.PHONY: collector forward api check
-collector: $(OUT)/collector
+# Make splits target names before the shell can interpret quotes.
+empty :=
+space := $(empty) $(empty)
+out_path := $(subst $(space),\$(space),$(OUT))
 
-$(OUT)/collector: src/collector.cpp
+.PHONY: collector forward api check
+collector: $(out_path)/collector
+
+$(out_path)/collector: src/collector.cpp
 	mkdir -p "$(OUT)"
 	$(CXX) -std=c++20 -O3 -flto -DNDEBUG -Wall -Wextra -fblocks -framework CoreFoundation -lcurl "$<" -o "$@"
 
-forward: $(OUT)/forward
+forward: $(out_path)/forward
 
-$(OUT)/forward: macos/forward.cpp
+$(out_path)/forward: macos/forward.cpp
 	mkdir -p "$(OUT)"
 	$(CXX) -std=c++20 -O3 -flto -DNDEBUG -Wall -Wextra "$<" -o "$@"
 
