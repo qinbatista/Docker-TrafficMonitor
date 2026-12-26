@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <charconv>
 #include <chrono>
 #include <csignal>
@@ -36,14 +37,27 @@ static void relay(int incoming,int target) {
         for (auto& fd:sockets) setsockopt(fd.fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout);
         array<char,16384> data;
         auto end=steady_clock::now()+seconds(30);
+        const int peers[]={local,incoming};
         bool live=true;
-        while (live && steady_clock::now()<end && poll(sockets,2,8000)>0) {
+        while (live && steady_clock::now()<end) {
+            int ready=poll(sockets,2,8000);
+            if (ready<0 && errno==EINTR) continue;
+            if (ready<=0) break;
             for (int i=0;i<2 && live;++i) {
                 if (!sockets[i].revents) continue;
                 auto length=recv(sockets[i].fd,data.data(),data.size(),0);
-                if (length<=0) {live=false;break;}
+                if (length<0 && errno==EINTR) continue;
+                if (length<0) {live=false;break;}
+                if (!length) {
+                    // Relay FIN only in this direction. The peer can still reply.
+                    shutdown(peers[i],SHUT_WR);
+                    sockets[i].fd=-1;
+                    live=sockets[1-i].fd>=0;
+                    continue;
+                }
                 for (ssize_t sent=0;sent<length;) {
-                    auto n=send(sockets[1-i].fd,data.data()+sent,length-sent,0);
+                    auto n=send(peers[i],data.data()+sent,length-sent,0);
+                    if (n<0 && errno==EINTR) continue;
                     if (n<=0) {live=false;break;}
                     sent+=n;
                 }

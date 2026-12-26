@@ -23,7 +23,8 @@ $(out_path)/forward: macos/forward.cpp
 api:
 	docker build -t "$(IMAGE)" .
 
-check: collector api
+check: collector forward api
 	python3 -B tests/shortcut.py
 	python3 -B tests/collector.py "$(OUT)/collector"
+	python3 -B tests/forward.py "$(OUT)/forward"
 	python3 -B tests/integration.py "$(IMAGE)"
