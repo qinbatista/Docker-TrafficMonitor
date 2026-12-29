@@ -4,6 +4,7 @@ from pathlib import Path
 import os
 import sqlite3
 import sys
+import time
 
 
 def verify(path):
@@ -27,7 +28,21 @@ def capture(source, target):
         os.fchmod(output.fileno(),0o600)
     try:
         with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True)) as db, closing(sqlite3.connect(target)) as copy:
-            db.backup(copy, pages=1024, sleep=0.1)
+            # An unpinned online backup can restart after every collector commit.
+            # A WAL read transaction keeps one cut and still permits new samples.
+            deadline = time.monotonic() + 180
+
+            def progress(status, remaining, total):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('Traffic snapshot exceeded its copy budget')
+
+            if db.execute('PRAGMA journal_mode').fetchone()[0].lower() == 'wal':
+                db.execute('BEGIN')
+                db.execute('SELECT count(*) FROM sqlite_schema').fetchone()
+            try:
+                db.backup(copy, pages=1024, sleep=0.1, progress=progress)
+            finally:
+                db.rollback()
             copy.execute('PRAGMA journal_mode=DELETE').fetchone()
         return verify(target)
     except BaseException:
